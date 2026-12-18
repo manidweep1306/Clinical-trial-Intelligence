@@ -23,7 +23,6 @@
 
 import json
 import re
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 from graph.state import MosaicState, SignalOutput
@@ -41,9 +40,9 @@ from tools.clinical_tools import (
     check_results_posted,
     get_study_amendments,
 )
-from config.settings import settings
 from config.logging_config import setup_logging
 from agents.response_utils import extract_text
+from agents.router import get_llm_for_agent, invoke_llm
 
 logger = setup_logging(__name__)
 
@@ -67,11 +66,7 @@ AGENT_TOOLS = [
 _procedural = ProceduralStore()
 _episodic   = EpisodicStore()
 
-_llm = ChatGoogleGenerativeAI(
-    model=settings.gemini_chat_model,
-    temperature=0.1,
-    google_api_key=settings.google_api_key,
-).bind_tools(AGENT_TOOLS)
+_llm = get_llm_for_agent(AGENT_NAME).bind_tools(AGENT_TOOLS)
 
 
 async def timeline_node(state: MosaicState) -> dict:
@@ -149,7 +144,7 @@ Begin timeline investigation now. Focus on silent delays — no amendment filed.
         max_iterations = 10
 
         for iteration in range(max_iterations):
-            response = await _llm.ainvoke(messages)
+            response = await invoke_llm(AGENT_NAME, _llm, messages)
             response_text = extract_text(response.content)
             messages.append(AIMessage(content=response_text))
 

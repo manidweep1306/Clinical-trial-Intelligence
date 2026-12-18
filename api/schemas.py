@@ -157,6 +157,7 @@ class AnalysisResponse(BaseModel):
     signals_requiring_review: int
     agents_activated:         list[str]
     duration_seconds:         float
+    routing_metrics:          dict[str, Any]
     # How long the full analysis run took.
     # Useful for benchmarking and optimisation.
 

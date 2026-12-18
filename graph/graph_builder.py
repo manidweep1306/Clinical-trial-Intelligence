@@ -7,15 +7,17 @@
 # GRAPH STRUCTURE:
 #   START
 #     → supervisor_route  (decides which specialists to run)
-#     → [all 6 specialists run in PARALLEL]
+#     → [selected specialists run in PARALLEL]
 #     → supervisor_compile (reads all signals, writes final brief)
 #   END
 ##############################################################################
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode
+from langgraph.types import Send
 
 from graph.state import MosaicState
+from agents.router import ALL_SPECIALIST_AGENTS
 from agents.supervisor import supervisor_route, supervisor_compile
 from agents.broken_promises_agent import broken_promises_node
 from agents.missing_results_agent import missing_results_node
@@ -35,6 +37,26 @@ logger = setup_logging(__name__)
 # All tools combined — passed to ToolNode so LangGraph can
 # execute tool calls made by agents automatically.
 ALL_TOOLS = ALL_SEARCH_TOOLS + ALL_CLINICAL_TOOLS + ALL_PUBMED_TOOLS
+_AGENT_NODES = {
+    "broken_promises_agent": "broken_promises",
+    "missing_results_agent": "missing_results",
+    "track_record_agent": "track_record",
+    "pattern_finder_agent": "pattern_finder",
+    "side_effect_agent": "side_effect",
+    "timeline_agent": "timeline",
+}
+
+
+def _route_specialists(state: MosaicState) -> list[Send]:
+    selected_agents = state.get("agents_to_run") or list(ALL_SPECIALIST_AGENTS)
+    selected_nodes = [
+        Send(_AGENT_NODES[agent_name], state)
+        for agent_name in selected_agents
+        if agent_name in _AGENT_NODES
+    ]
+    if not selected_nodes:
+        selected_nodes = [Send(node_name, state) for node_name in _AGENT_NODES.values()]
+    return selected_nodes
 
 
 def build_mosaic_graph():
@@ -81,20 +103,11 @@ def build_mosaic_graph():
     # Every run starts at supervisor_route — the supervisor reads
     # the task and decides what to do next.
 
-    # ── SUPERVISOR → ALL SPECIALISTS (PARALLEL) ────────────────
-    # All 6 specialists receive the same state simultaneously.
-    # LangGraph runs them in parallel — not sequentially.
-    # This means a 6-agent run takes as long as the SLOWEST agent,
-    # not the SUM of all agent times. Massive performance gain.
-    graph.add_edge("supervisor_route", "broken_promises")
-    graph.add_edge("supervisor_route", "missing_results")
-    graph.add_edge("supervisor_route", "track_record")
-    graph.add_edge("supervisor_route", "pattern_finder")
-    graph.add_edge("supervisor_route", "side_effect")
-    graph.add_edge("supervisor_route", "timeline")
+    # ── SUPERVISOR → SELECTED SPECIALISTS (PARALLEL) ───────────
+    graph.add_conditional_edges("supervisor_route", _route_specialists)
 
     # ── ALL SPECIALISTS → COMPILE ──────────────────────────────
-    # After all specialists finish, supervisor_compile runs.
+    # After the selected specialists finish, supervisor_compile runs.
     # It reads all signals from state and writes the final brief.
     graph.add_edge("broken_promises",    "supervisor_compile")
     graph.add_edge("missing_results",    "supervisor_compile")

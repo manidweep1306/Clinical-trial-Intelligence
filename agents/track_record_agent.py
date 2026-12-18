@@ -19,7 +19,6 @@
 
 import json
 import re
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 from graph.state import MosaicState, SignalOutput
@@ -34,9 +33,9 @@ from tools.search_tools import (
     get_low_credibility_sponsors,
 )
 from tools.clinical_tools import fetch_study_details, search_studies_by_condition
-from config.settings import settings
 from config.logging_config import setup_logging
 from agents.response_utils import extract_text
+from agents.router import get_llm_for_agent, invoke_llm
 
 logger = setup_logging(__name__)
 
@@ -60,11 +59,7 @@ AGENT_TOOLS = [
 _procedural = ProceduralStore()
 _episodic   = EpisodicStore()
 
-_llm = ChatGoogleGenerativeAI(
-    model=settings.gemini_chat_model,
-    temperature=0.1,
-    google_api_key=settings.google_api_key,
-).bind_tools(AGENT_TOOLS)
+_llm = get_llm_for_agent(AGENT_NAME).bind_tools(AGENT_TOOLS)
 
 
 async def track_record_node(state: MosaicState) -> dict:
@@ -138,7 +133,7 @@ Begin your track record investigation now.
         max_iterations = 10
 
         for iteration in range(max_iterations):
-            response = await _llm.ainvoke(messages)
+            response = await invoke_llm(AGENT_NAME, _llm, messages)
             response_text = extract_text(response.content)
             messages.append(AIMessage(content=response_text))
 

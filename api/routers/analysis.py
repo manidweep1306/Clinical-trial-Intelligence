@@ -8,7 +8,7 @@
 # WHAT HAPPENS WHEN THIS ENDPOINT IS CALLED:
 #   1. Receives the analysis task and parameters
 #   2. Invokes the compiled LangGraph graph with the task
-#   3. The graph runs all 6 specialist agents in parallel
+#   3. The graph runs the specialists selected for the task in parallel
 #   4. Signals are processed through the HITL gate
 #   5. Supervisor compiles the final intelligence brief
 #   6. Returns the complete analysis result to the caller
@@ -27,6 +27,12 @@ from fastapi.responses import JSONResponse
 from api.schemas import AnalysisRequest, AnalysisResponse
 from api.dependencies import get_hitl_gate, get_graph
 from graph.hitl import HITLGate
+from agents.router import (
+    begin_routing_run,
+    end_routing_run,
+    get_routing_metrics,
+    set_activated_agents,
+)
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
@@ -45,7 +51,8 @@ router = APIRouter()
     # FastAPI will reject any response that does not match.
 
     summary="Trigger a full MOSAIC analysis run",
-    description="Runs all 6 specialist agents in parallel and returns "
+    description="Selects relevant specialist agents and runs them in parallel; "
+                "broad tasks activate all six. Returns "
                 "a compiled intelligence brief with all signals found.",
     tags=["Analysis"],
     # tags group endpoints in the Swagger UI at /docs.
@@ -67,7 +74,7 @@ async def run_analysis(
     """
     Triggers a complete MOSAIC analysis run.
 
-    Runs all 6 specialist agents in parallel:
+    Runs relevant specialist agents in parallel (all six for broad tasks):
     - Missing Results Agent
     - Broken Promises Agent
     - Track Record Agent
@@ -80,6 +87,7 @@ async def run_analysis(
 
     run_id     = str(uuid.uuid4())
     start_time = time.time()
+    routing_token = begin_routing_run()
     # Record start time — we report duration in the response.
 
     logger.info(
@@ -97,6 +105,7 @@ async def run_analysis(
             "messages":    [],
             "signals":     [],
             "agents_activated": [],
+            "agents_to_run": [],
             "final_brief": "",
             "run_complete": False,
             "run_id":      run_id,
@@ -109,7 +118,7 @@ async def run_analysis(
         result = await graph.ainvoke(initial_state)
         # ainvoke() is the async version of invoke().
         # This runs the entire graph — all agents — and waits for completion.
-        # The graph runs supervisor_route → all 6 specialists in parallel
+        # The graph routes to selected specialists in parallel
         # → supervisor_compile → returns final state.
         # This is the line where all the intelligence happens.
 
@@ -144,6 +153,9 @@ async def run_analysis(
             1 for s in processed_signals
             if s.get("hitl_action") == "sent_to_review"
         )
+        agents_activated = list(dict.fromkeys(result.get("agents_activated", [])))
+        set_activated_agents(agents_activated)
+        routing_metrics = get_routing_metrics(duration)
         # Count how many signals went to the review queue.
         # sum() with a generator expression counts matching items.
         # 1 for each item where hitl_action == "sent_to_review".
@@ -161,8 +173,9 @@ async def run_analysis(
             final_brief=result.get("final_brief", "No brief generated."),
             total_signals=len(signals),
             signals_requiring_review=signals_requiring_review,
-            agents_activated=result.get("agents_activated", []),
+            agents_activated=agents_activated,
             duration_seconds=duration,
+            routing_metrics=routing_metrics,
         )
 
     except Exception as e:
@@ -174,3 +187,5 @@ async def run_analysis(
             # status_code=500 = Internal Server Error.
             # detail contains the error message the caller sees.
         )
+    finally:
+        end_routing_run(routing_token)

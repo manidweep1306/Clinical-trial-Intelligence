@@ -8,6 +8,7 @@ langgraph
 langchain
 langchain-openai
 langchain-google-genai
+langchain-ollama
 langchain-community
 langmem
 openai

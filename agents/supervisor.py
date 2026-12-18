@@ -7,13 +7,13 @@
 #
 #   Job 1 — ROUTE (supervisor_route):
 #     Read the incoming task, prepare the shared state, and hand off
-#     to all six specialist agents simultaneously.
+#     to the relevant specialist agents simultaneously.
 #     Think of it as a project manager who reads a client brief,
 #     understands what needs investigating, and assigns work to
 #     the right specialists.
 #
 #   Job 2 — COMPILE (supervisor_compile):
-#     After all six specialists finish, read every signal they found,
+#     After the selected specialists finish, read every signal they found,
 #     rank them by priority, and write one final intelligence brief.
 #     Think of it as the project manager collecting everyone's findings
 #     and writing the executive summary for the client.
@@ -41,8 +41,6 @@ import uuid
 # Every time someone calls POST /api/v1/analyze, a new run_id is
 # generated so we can track all signals from that specific run.
 
-from langchain_google_genai import ChatGoogleGenerativeAI
-
 from langchain_core.messages import HumanMessage, SystemMessage
 # HumanMessage = a message from the user (or in our case, the task)
 # SystemMessage = instructions we give to GPT-4o before the conversation
@@ -50,10 +48,15 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from graph.state import MosaicState, SignalOutput
 from agents.response_utils import extract_text
+from agents.router import (
+    get_llm_for_agent,
+    invoke_llm,
+    route_agents,
+    set_activated_agents,
+)
 # MosaicState is the shared state dictionary that flows through all nodes.
 # SignalOutput is the TypedDict that defines what one signal looks like.
 
-from config.settings import settings
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
@@ -61,24 +64,7 @@ logger = setup_logging(__name__)
 
 
 # ── LLM INSTANCE ──────────────────────────────────────────────────────────
-llm = ChatGoogleGenerativeAI(
-    model=settings.gemini_chat_model,
-    # Which GPT model to use. Value from .env: "gpt-4o"
-    # GPT-4o is the best reasoning model — it writes high-quality
-    # intelligence briefs that sound like a real analyst wrote them.
-
-    temperature=0.1,
-    # temperature controls how creative vs deterministic the output is.
-    # 0.0 = completely deterministic (same input → same output always)
-    # 1.0 = very creative, random, unpredictable
-    # 0.1 = mostly deterministic with slight variation
-    # We use 0.1 because intelligence briefs should be factual and
-    # consistent — not creative. We want the same quality every time.
-
-    google_api_key=settings.google_api_key,
-    # The OpenAI API key from our .env file.
-    # Never hardcode API keys — always read from environment variables.
-)
+llm = get_llm_for_agent("supervisor")
 
 
 ##############################################################################
@@ -98,13 +84,8 @@ async def supervisor_route(state: MosaicState) -> dict:
     2. Logs what task is being investigated
     3. Returns an updated state that all specialists will receive
 
-    WHY SO SIMPLE?
-    The supervisor does NOT need to read the task and decide which
-    specialists to activate — we always run ALL six specialists in
-    parallel for every task. This is by design:
-    - Different agents may find different signals in the same task
-    - Running all six costs the same time as running one (parallel)
-    - We never miss a signal type by selectively routing
+    The supervisor selects specialists from the task intent. Broad or
+    unclassified tasks deliberately fall back to all six specialists.
 
     LANGGRAPH NODE CONTRACT:
     Every LangGraph node must:
@@ -125,10 +106,15 @@ async def supervisor_route(state: MosaicState) -> dict:
     # Every signal generated during this run will be tagged with this ID.
     # This lets us later query: "show me all signals from run X."
 
+    task = state.get("task", "")
+    selected_agents = route_agents(task)
+    set_activated_agents(selected_agents)
+
     logger.info(
         f"Supervisor routing | "
         f"run_id={run_id} | "
-        f"task='{state.get('task', '')[:80]}'"
+        f"agents={selected_agents} | "
+        f"task='{task[:80]}'"
         # state.get('task', '') safely reads the task from state.
         # [:80] takes the first 80 characters — prevents very long
         # task descriptions from flooding the log.
@@ -142,6 +128,8 @@ async def supervisor_route(state: MosaicState) -> dict:
         # Start with empty list — each specialist will ADD its name
         # to this list when it runs. By the end, this list shows
         # exactly which agents were activated.
+
+        "agents_to_run": selected_agents,
 
         "signals":          [],
         # Start with empty signals list — each specialist APPENDS
@@ -163,7 +151,7 @@ async def supervisor_route(state: MosaicState) -> dict:
 # FUNCTION 2: supervisor_compile
 #
 # This is the LAST node before END in the LangGraph graph.
-# It runs AFTER all six specialists have finished.
+# It runs AFTER all selected specialists have finished.
 # Its job is to read every signal and write the final brief.
 ##############################################################################
 
@@ -172,12 +160,11 @@ async def supervisor_compile(state: MosaicState) -> dict:
     Reads all agent signals and compiles the final intelligence brief.
 
     WHEN THIS RUNS:
-    LangGraph calls this node only after ALL six specialist nodes
-    have completed. This is guaranteed by the graph structure in
-    graph_builder.py — all specialists connect to this node.
+    LangGraph calls this node after the selected specialist nodes have
+    completed. This is guaranteed by the graph structure in graph_builder.py.
 
     WHAT THIS FUNCTION DOES:
-    1. Collects all signals from state (from all 6 agents)
+    1. Collects all signals from the selected agents
     2. Separates high-confidence signals from those needing review
     3. Uses GPT-4o to write a professional intelligence brief
     4. Returns the completed state
@@ -283,7 +270,9 @@ Please compile the final intelligence brief now.
 
     # ── CALL GPT-4o ───────────────────────────────────────────────────────
     try:
-        response = await llm.ainvoke(
+        response = await invoke_llm(
+            "supervisor",
+            llm,
             [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=human_prompt),

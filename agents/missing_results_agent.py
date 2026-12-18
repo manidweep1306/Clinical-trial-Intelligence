@@ -25,7 +25,6 @@
 
 
 import json
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from langchain_core.tools import tool
 
@@ -41,9 +40,9 @@ from tools.search_tools import (
     update_sponsor_profile,
 )
 from tools.clinical_tools import check_results_posted, fetch_study_details
-from config.settings import settings
 from config.logging_config import setup_logging
 from agents.response_utils import extract_text
+from agents.router import get_llm_for_agent, invoke_llm
 
 logger = setup_logging(__name__)
 
@@ -90,13 +89,7 @@ _semantic   = SemanticStore()
 
 
 # ── LLM WITH TOOLS ─────────────────────────────────────────────────────────
-_llm = ChatGoogleGenerativeAI(
-    model=settings.gemini_chat_model,
-    # "gpt-4o" — the most capable reasoning model.
-    temperature=0.1,
-    # Low temperature for consistent, factual analysis.
-    google_api_key=settings.google_api_key,
-).bind_tools(AGENT_TOOLS)
+_llm = get_llm_for_agent(AGENT_NAME).bind_tools(AGENT_TOOLS)
 # .bind_tools() attaches our tool list to the LLM.
 # Now when GPT-4o reasons and decides it needs to search the database,
 # it can emit a "tool_call" in its response.
@@ -222,7 +215,7 @@ studies with missing results. Generate signals for every violation you find.
             # The agent reads the conversation, decides what to do,
             # either calls a tool or writes its final answer.
 
-            response = await _llm.ainvoke(messages)
+            response = await invoke_llm(AGENT_NAME, _llm, messages)
             response_text = extract_text(response.content)
             # ainvoke() sends the full conversation to GPT-4o and
             # gets back the agent's next action.

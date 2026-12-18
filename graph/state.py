@@ -43,6 +43,7 @@ class MosaicState(TypedDict):
     # _merge_lists tells LangGraph: APPEND results, don't replace.
     signals:          Annotated[list[SignalOutput], _merge_lists]
     agents_activated: Annotated[list[str], _merge_lists]
+    agents_to_run: list[str]
     error_log:        Annotated[list, _merge_lists]
 
     # ── SUPERVISOR OUTPUTS ─────────────────────────────────────

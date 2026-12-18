@@ -104,6 +104,13 @@ class Settings(BaseSettings):
 
     gemini_embedding_model: str = Field(default="gemini-embedding-2-preview")
 
+    # ── LOCAL MODEL ROUTING ──────────────────────────────────
+
+    use_local_workers: bool = True
+    ollama_model: str = "qwen3.5:4b"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_num_ctx: int = 8192
+
     # ── LANGSMITH ─────────────────────────────────────────────
 
     langsmith_api_key: str = Field(
