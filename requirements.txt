@@ -2,6 +2,7 @@ python-dotenv
 pydantic
 pydantic-settings
 fastapi
+streamlit
 uvicorn[standard]
 httpx
 langgraph
