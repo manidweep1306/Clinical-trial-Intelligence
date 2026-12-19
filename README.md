@@ -15,6 +15,7 @@
 ## 📖 Table of Contents
 
 - [Project Description](#-project-description)
+- [Quick Start (Local Demo)](#-quick-start-local-demo)
 - [Demo](#-demo)
 - [Features](#-features)
 - [Tech Stack](#-tech-stack)
@@ -51,6 +52,61 @@ MOSAIC reads all of them at once and surfaces what humans miss.
 - **Three types of memory** — episodic, procedural, semantic
 - **Learns from human feedback** — rejections update agent reasoning permanently
 - **Production deployed** on GCP for under $55/month
+
+---
+
+## ⚡ Quick Start (Local Demo)
+
+Run these two commands from `Clinical-trial-Intelligence-GCP`, in two terminals.
+
+**Terminal 1 — API (FastAPI)**
+
+```bash
+..\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+```
+
+**Terminal 2 — Dashboard (Next.js)**
+
+```bash
+cd frontend && npm run dev
+```
+
+Then open <http://localhost:3000/dashboard/audit>.
+
+**Live demo query** (Audit Console, leave NCT IDs empty, max studies = 2):
+
+> Find completed clinical trials with missing results that are overdue for reporting
+
+This query reliably returns signals in about 30 seconds. The review queue already
+holds 3 pending items for the live Approve/Reject demo.
+
+### Benchmark: All-Cloud Baseline vs. MOSAIC+ Selective Hybrid
+
+Five clinical audit queries, `max_studies=2`, same LangGraph pipeline. Results in
+`eval/benchmark_results.csv`.
+
+| Metric                     | All-Cloud Baseline | MOSAIC+ Hybrid | Change        |
+| -------------------------- | ------------------ | -------------- | ------------- |
+| Cloud calls (5 queries)    | 222                | 42             | **−81.1 %**   |
+| Mean latency per query     | 98.3 s             | 22.8 s         | **4.3× faster** |
+| Agents per query           | 6                  | 1–2            | selective routing |
+
+| Query                      | Baseline cloud | Hybrid cloud | Baseline time | Hybrid time |
+| -------------------------- | -------------- | ------------ | ------------- | ----------- |
+| Overdue missing results    | 39             | 17           | 89.1 s        | 25.1 s      |
+| Timeline delays            | 42             | 8            | 92.6 s        | 29.8 s      |
+| Sponsor track record       | 51             | 7            | 99.8 s        | 27.7 s      |
+| Broken promises            | 46             | 5            | 115.2 s       | 14.6 s      |
+| Safety signals             | 44             | 5            | 94.9 s        | 16.8 s      |
+
+Reproduce with:
+
+```bash
+..\.venv\Scripts\python.exe -u eval/benchmark.py --max-studies 2
+```
+
+> The hybrid mode routes only `track_record_agent` to local qwen3.5:4b. This
+> machine has no working GPU, so the heavier agents stay on Gemini.
 
 ---
 

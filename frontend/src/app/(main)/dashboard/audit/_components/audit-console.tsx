@@ -228,7 +228,11 @@ export function AuditConsole() {
             <RoutingKpi
               label="Cloud Calls Saved"
               value={routing?.estimated_cloud_calls_saved ?? 0}
-              hint="Estimated cloud calls avoided"
+              hint={
+                routing?.agents_skipped?.length
+                  ? `${routing.agents_skipped.length} agents skipped · local calls avoided`
+                  : "Estimated cloud calls avoided"
+              }
               icon={Save}
             />
             <RoutingKpi

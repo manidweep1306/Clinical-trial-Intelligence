@@ -33,6 +33,11 @@ ALL_SPECIALIST_AGENTS = (
     "timeline_agent",
 )
 
+# Mean cloud calls one specialist used in the all-cloud benchmark runs
+# (222 cloud calls / 30 specialist runs in eval/benchmark_results.csv).
+# Used to estimate what selective routing avoids for each skipped agent.
+ESTIMATED_CLOUD_CALLS_PER_AGENT = 7
+
 LOCAL_SEMAPHORE = asyncio.Semaphore(1)
 CLOUD_SEMAPHORE = asyncio.Semaphore(2)
 
@@ -153,12 +158,26 @@ def set_activated_agents(agent_names: list[str]) -> None:
 
 
 def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
+    """Return routing counters, including savings from skipped agents."""
     metrics = _run_metrics.get() or _RunMetrics()
+    activated = list(dict.fromkeys(metrics.agents_activated))
+    skipped = (
+        [name for name in ALL_SPECIALIST_AGENTS if name not in activated]
+        if activated
+        else []
+    )
+    # Local-tier calls already avoided cloud calls; each skipped specialist
+    # would also have used an estimated number of cloud calls.
+    estimated_saved = (
+        metrics.estimated_cloud_calls_saved
+        + len(skipped) * ESTIMATED_CLOUD_CALLS_PER_AGENT
+    )
     return {
-        "agents_activated": list(metrics.agents_activated),
+        "agents_activated": activated,
+        "agents_skipped": skipped,
         "local_calls": metrics.local_calls,
         "cloud_calls": metrics.cloud_calls,
-        "estimated_cloud_calls_saved": metrics.estimated_cloud_calls_saved,
+        "estimated_cloud_calls_saved": estimated_saved,
         "duration_sec": round(duration_sec, 2),
     }
 

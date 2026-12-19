@@ -71,6 +71,7 @@ export interface AnalysisRequest {
 
 export interface RoutingMetrics {
   agents_activated: string[];
+  agents_skipped: string[];
   local_calls: number;
   cloud_calls: number;
   estimated_cloud_calls_saved: number;
@@ -181,7 +182,8 @@ export const SPECIALIST_AGENTS = [
   { id: "timeline_agent", label: "Timeline Analyst" },
 ] as const;
 
-export const LOCAL_TIER_AGENTS = new Set(["missing_results_agent", "timeline_agent", "track_record_agent"]);
+// Must match LOCAL_TIER_AGENTS in agents/router.py.
+export const LOCAL_TIER_AGENTS = new Set(["track_record_agent"]);
 
 export function agentLabel(agentName: string): string {
   return SPECIALIST_AGENTS.find((agent) => agent.id === agentName)?.label ?? agentName.replaceAll("_", " ");
