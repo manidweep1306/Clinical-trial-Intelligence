@@ -42,7 +42,12 @@ from tools.clinical_tools import (
 )
 from config.logging_config import setup_logging
 from agents.response_utils import extract_text
-from agents.router import get_llm_for_agent, invoke_llm
+from agents.router import (
+    get_llm_for_agent,
+    invoke_llm,
+    record_symbolic_call,
+    should_use_symbolic,
+)
 
 logger = setup_logging(__name__)
 
@@ -76,6 +81,26 @@ async def timeline_node(state: MosaicState) -> dict:
     """
 
     logger.info(f"{AGENT_NAME} | Starting analysis")
+
+    # ── NEURO-SYMBOLIC SHORTCUT ────────────────────────────────────────
+    # Date deltas are exact arithmetic, so the symbolic rule replaces the
+    # LLM loop and returns the identical signal schema.
+    if should_use_symbolic(AGENT_NAME):
+        from agents.symbolic_rules import run_symbolic_agent
+
+        signals_found = await run_symbolic_agent(
+            AGENT_NAME,
+            nct_ids=state.get("nct_ids", []),
+            max_studies=state.get("max_studies", 2),
+        )
+        record_symbolic_call()
+        logger.info(
+            f"{AGENT_NAME} | Symbolic tier | signals_found={len(signals_found)}"
+        )
+        return {
+            "signals":          state.get("signals", []) + signals_found,
+            "agents_activated": state.get("agents_activated", []) + [AGENT_NAME],
+        }
 
     try:
         procedures      = await _procedural.get_procedures(AGENT_NAME)

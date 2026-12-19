@@ -1,11 +1,16 @@
-query,mode,agents_activated,local_calls,cloud_calls,cloud_calls_saved,duration_sec,signals_detected
-Find completed clinical trials with missing results that are overdue for reporting,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,39,0,89.12,6
-Find completed clinical trials with missing results that are overdue for reporting,mosaic,missing_results_agent;timeline_agent,0,17,0,25.08,4
-Detect timeline delays in completed trials where the completion date has passed and no amendment was filed,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,42,0,92.63,5
-Detect timeline delays in completed trials where the completion date has passed and no amendment was filed,mosaic,timeline_agent,0,8,0,29.77,1
-Evaluate sponsor track record and credibility for sponsors with missing results,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,51,0,99.8,4
-Evaluate sponsor track record and credibility for sponsors with missing results,mosaic,missing_results_agent;track_record_agent,1,7,0,27.7,1
-Check for broken promises and outcome switching in completed trials,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,46,0,115.16,3
-Check for broken promises and outcome switching in completed trials,mosaic,broken_promises_agent,0,5,0,14.6,0
-Check safety signals and adverse events reporting in completed trials,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,44,0,94.91,3
-Check safety signals and adverse events reporting in completed trials,mosaic,side_effect_agent,0,5,0,16.81,0
+query,mode,agents_activated,local_calls,cloud_calls,symbolic_calls,cloud_calls_saved,duration_sec,signals_detected
+Find completed clinical trials with missing results that are overdue for reporting,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,39,0,0,89.12,6
+Find completed clinical trials with missing results that are overdue for reporting,mosaic,missing_results_agent;timeline_agent,0,17,0,0,25.08,4
+Detect timeline delays in completed trials where the completion date has passed and no amendment was filed,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,42,0,0,92.63,5
+Detect timeline delays in completed trials where the completion date has passed and no amendment was filed,mosaic,timeline_agent,0,8,0,0,29.77,1
+Evaluate sponsor track record and credibility for sponsors with missing results,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,51,0,0,99.8,4
+Evaluate sponsor track record and credibility for sponsors with missing results,mosaic,missing_results_agent;track_record_agent,1,7,0,0,27.7,1
+Check for broken promises and outcome switching in completed trials,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,46,0,0,115.16,3
+Check for broken promises and outcome switching in completed trials,mosaic,broken_promises_agent,0,5,0,0,14.6,0
+Check safety signals and adverse events reporting in completed trials,baseline,missing_results_agent;broken_promises_agent;track_record_agent;pattern_finder_agent;side_effect_agent;timeline_agent,0,44,0,0,94.91,3
+Check safety signals and adverse events reporting in completed trials,mosaic,side_effect_agent,0,5,0,0,16.81,0
+Find completed clinical trials with missing results that are overdue for reporting,neuro_symbolic,missing_results_agent;timeline_agent,0,1,2,28,6.24,4
+Detect timeline delays in completed trials where the completion date has passed and no amendment was filed,neuro_symbolic,timeline_agent,0,1,1,35,4.49,2
+Evaluate sponsor track record and credibility for sponsors with missing results,neuro_symbolic,missing_results_agent;track_record_agent,0,1,2,28,7.35,4
+Check for broken promises and outcome switching in completed trials,neuro_symbolic,broken_promises_agent,0,6,0,35,22.32,0
+Check safety signals and adverse events reporting in completed trials,neuro_symbolic,side_effect_agent,0,5,0,35,21.71,0

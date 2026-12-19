@@ -42,7 +42,12 @@ from tools.search_tools import (
 from tools.clinical_tools import check_results_posted, fetch_study_details
 from config.logging_config import setup_logging
 from agents.response_utils import extract_text
-from agents.router import get_llm_for_agent, invoke_llm
+from agents.router import (
+    get_llm_for_agent,
+    invoke_llm,
+    record_symbolic_call,
+    should_use_symbolic,
+)
 
 logger = setup_logging(__name__)
 
@@ -116,6 +121,26 @@ async def missing_results_node(state: MosaicState) -> dict:
     """
 
     logger.info(f"{AGENT_NAME} | Starting analysis")
+
+    # ── NEURO-SYMBOLIC SHORTCUT ────────────────────────────────────────
+    # FDAAA 801 arithmetic needs no LLM. Run the deterministic rule and
+    # return the same signal schema in well under 100 ms.
+    if should_use_symbolic(AGENT_NAME):
+        from agents.symbolic_rules import run_symbolic_agent
+
+        signals_found = await run_symbolic_agent(
+            AGENT_NAME,
+            nct_ids=state.get("nct_ids", []),
+            max_studies=state.get("max_studies", 2),
+        )
+        record_symbolic_call()
+        logger.info(
+            f"{AGENT_NAME} | Symbolic tier | signals_found={len(signals_found)}"
+        )
+        return {
+            "signals":          state.get("signals", []) + signals_found,
+            "agents_activated": state.get("agents_activated", []) + [AGENT_NAME],
+        }
 
     try:
         # ── STEP 1: LOAD REASONING PROCEDURES ──────────────────────────

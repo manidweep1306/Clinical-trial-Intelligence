@@ -33,6 +33,15 @@ ALL_SPECIALIST_AGENTS = (
     "timeline_agent",
 )
 
+# Agents replaced by the deterministic Symbolic Compliance Layer when
+# USE_NEURO_SYMBOLIC=true. These three checks are exact arithmetic and SQL,
+# so they need no LLM at all.
+SYMBOLIC_TIER_AGENTS = {
+    "missing_results_agent",
+    "timeline_agent",
+    "track_record_agent",
+}
+
 # Mean cloud calls one specialist used in the all-cloud benchmark runs
 # (222 cloud calls / 30 specialist runs in eval/benchmark_results.csv).
 # Used to estimate what selective routing avoids for each skipped agent.
@@ -51,6 +60,7 @@ class _RunMetrics:
     agents_activated: list[str] = field(default_factory=list)
     local_calls: int = 0
     cloud_calls: int = 0
+    symbolic_calls: int = 0
     estimated_cloud_calls_saved: int = 0
 
 
@@ -60,8 +70,24 @@ _run_metrics: ContextVar[_RunMetrics | None] = ContextVar(
 )
 
 
+def should_use_symbolic(agent_name: str) -> bool:
+    """True when this agent runs on the deterministic symbolic tier."""
+    return settings.use_neuro_symbolic and agent_name in SYMBOLIC_TIER_AGENTS
+
+
+def record_symbolic_call(count: int = 1) -> None:
+    """Count one deterministic rule run for routing telemetry."""
+    metrics = _run_metrics.get()
+    if metrics is not None:
+        metrics.symbolic_calls += count
+
+
 def get_llm_for_agent(agent_name: str):
-    """Create the configured local or Gemini model for an agent."""
+    """Create the configured local or Gemini model for an agent.
+
+    Symbolic-tier agents still build this object at import time, but the
+    neuro-symbolic branch in each node returns before any model call.
+    """
     if settings.use_local_workers and agent_name in LOCAL_TIER_AGENTS:
         return ChatOllama(
             model=settings.ollama_model,
@@ -177,8 +203,10 @@ def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
         "agents_skipped": skipped,
         "local_calls": metrics.local_calls,
         "cloud_calls": metrics.cloud_calls,
+        "symbolic_calls": metrics.symbolic_calls,
         "estimated_cloud_calls_saved": estimated_saved,
         "duration_sec": round(duration_sec, 2),
+        "neuro_symbolic": settings.use_neuro_symbolic,
     }
 
 

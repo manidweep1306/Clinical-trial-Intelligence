@@ -74,6 +74,7 @@ export interface RoutingMetrics {
   agents_skipped: string[];
   local_calls: number;
   cloud_calls: number;
+  symbolic_calls?: number;
   estimated_cloud_calls_saved: number;
   duration_sec: number;
   [key: string]: unknown;

@@ -107,6 +107,13 @@ class Settings(BaseSettings):
     # ── LOCAL MODEL ROUTING ──────────────────────────────────
 
     use_local_workers: bool = True
+
+    # Neuro-symbolic mode. True sends missing_results_agent, timeline_agent
+    # and track_record_agent to the deterministic rule engine
+    # (agents/symbolic_rules.py, 0 LLM calls). False keeps every agent on an
+    # LLM. Set USE_NEURO_SYMBOLIC=false for the mosaic and baseline modes.
+    use_neuro_symbolic: bool = True
+
     ollama_model: str = "qwen3.5:4b"
     ollama_base_url: str = "http://localhost:11434"
     ollama_num_ctx: int = 8192

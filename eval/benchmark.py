@@ -1,18 +1,24 @@
-"""Ablation benchmark: All-Cloud baseline vs MOSAIC+ tiered hybrid.
+"""Three-way ablation benchmark for the neuro-symbolic paper.
 
-Both modes run the same five clinical audit queries through the real
-LangGraph pipeline and record the same metrics.
+Every mode runs the same five clinical audit queries through the real
+LangGraph pipeline and records the same metrics.
 
-  baseline : USE_LOCAL_WORKERS=false, all six specialist agents on Gemini
-  mosaic   : USE_LOCAL_WORKERS=true, local tier on qwen3.5:4b
+  baseline       : USE_LOCAL_WORKERS=false, USE_NEURO_SYMBOLIC=false
+                   all six specialist agents on cloud Gemini
+  mosaic         : USE_LOCAL_WORKERS=true,  USE_NEURO_SYMBOLIC=false
+                   selective LLM hybrid, local tier on qwen3.5:4b
+  neuro_symbolic : USE_NEURO_SYMBOLIC=true
+                   deterministic symbolic tier for missing_results_agent,
+                   timeline_agent and track_record_agent (0 LLM calls),
+                   cloud Gemini for the other three agents and the supervisor
 
 Each run happens in its own child process, because model selection is
 fixed when the agent modules are imported.
 
 Usage (from the repository root):
     python eval/benchmark.py
-    python eval/benchmark.py --dry-run
-    python eval/benchmark.py --max-studies 2 --max-queries 5
+    python eval/benchmark.py --modes neuro_symbolic --max-studies 2 --append
+    python eval/benchmark.py --modes baseline,mosaic,neuro_symbolic
 """
 
 import argparse
@@ -78,6 +84,7 @@ def _run_child(index: int, mode: str, max_studies: int, timeout: int) -> dict | 
     """Runs one query in one mode inside a fresh process and returns its metrics."""
     env = os.environ.copy()
     env["USE_LOCAL_WORKERS"] = "false" if mode == "baseline" else "true"
+    env["USE_NEURO_SYMBOLIC"] = "true" if mode == "neuro_symbolic" else "false"
     env["PYTHONUNBUFFERED"] = "1"
 
     command = [
@@ -159,6 +166,7 @@ async def _child_main(index: int, mode: str, max_studies: int) -> None:
         "agents_activated": list(dict.fromkeys(result.get("agents_activated", []))),
         "local_calls": metrics["local_calls"],
         "cloud_calls": metrics["cloud_calls"],
+        "symbolic_calls": metrics["symbolic_calls"],
         "cloud_calls_saved": metrics["estimated_cloud_calls_saved"],
         "duration_sec": duration,
         "signals_detected": len(result.get("signals", [])),
@@ -168,7 +176,7 @@ async def _child_main(index: int, mode: str, max_studies: int) -> None:
 
 def _print_table(rows: list[dict]) -> None:
     headers = [
-        "Query", "Mode", "Agents", "Local", "Cloud", "Saved",
+        "Query", "Mode", "Agents", "Local", "Cloud", "Symbolic", "Saved",
         "Time (s)", "Signals",
     ]
     print("| " + " | ".join(headers) + " |")
@@ -176,13 +184,14 @@ def _print_table(rows: list[dict]) -> None:
     for row in rows:
         print(
             "| {query} | {mode} | {agents} | {local_calls} | {cloud_calls} | "
-            "{cloud_calls_saved} | {duration_sec} | {signals_detected} |".format(
+            "{symbolic_calls} | {cloud_calls_saved} | {duration_sec} | "
+            "{signals_detected} |".format(
                 query=row["query"][:60],
                 mode=row["mode"],
                 agents=len(row["agents_activated"]),
                 **{key: row[key] for key in (
-                    "local_calls", "cloud_calls", "cloud_calls_saved",
-                    "duration_sec", "signals_detected",
+                    "local_calls", "cloud_calls", "symbolic_calls",
+                    "cloud_calls_saved", "duration_sec", "signals_detected",
                 )},
             )
         )
@@ -193,16 +202,17 @@ def main() -> None:
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--query-index", type=int, default=0,
                         help=argparse.SUPPRESS)
-    parser.add_argument("--mode", choices=["baseline", "mosaic"], default="mosaic",
-                        help=argparse.SUPPRESS)
+    parser.add_argument("--mode",
+                        choices=["baseline", "mosaic", "neuro_symbolic"],
+                        default="mosaic", help=argparse.SUPPRESS)
     parser.add_argument("--max-studies", type=int, default=2,
                         help="Studies per agent run (default 2).")
     parser.add_argument("--max-queries", type=int, default=len(QUERIES),
                         help="How many of the five queries to run.")
     parser.add_argument("--only", default="",
                         help="Comma-separated 0-based query indexes to run.")
-    parser.add_argument("--modes", default="baseline,mosaic",
-                        help="Comma-separated modes to run (default both).")
+    parser.add_argument("--modes", default="baseline,mosaic,neuro_symbolic",
+                        help="Comma-separated modes to run (default all three).")
     parser.add_argument("--append", action="store_true",
                         help="Append rows to an existing CSV instead of rewriting it.")
     parser.add_argument("--dry-run", action="store_true",
@@ -223,7 +233,7 @@ def main() -> None:
         indexes = [int(item) for item in args.only.split(",") if item.strip()]
     modes = [item.strip() for item in args.modes.split(",") if item.strip()]
     for mode in modes:
-        if mode not in ("baseline", "mosaic"):
+        if mode not in ("baseline", "mosaic", "neuro_symbolic"):
             raise SystemExit(f"Unknown mode: {mode}")
     rows: list[dict] = []
 
@@ -231,16 +241,20 @@ def main() -> None:
         import csv as _csv
         with RESULTS_CSV.open(newline="", encoding="utf-8") as handle:
             for row in _csv.DictReader(handle):
-                for key in ("local_calls", "cloud_calls", "cloud_calls_saved",
-                            "signals_detected"):
-                    row[key] = int(row[key])
+                if row.get("mode") in modes:
+                    # Rerunning a mode replaces its old rows; merge keeps the rest.
+                    continue
+                for key in ("local_calls", "cloud_calls", "symbolic_calls",
+                            "cloud_calls_saved", "signals_detected"):
+                    row[key] = int(row.get(key) or 0)
                 row["duration_sec"] = float(row["duration_sec"])
                 row["agents_activated"] = [
                     name for name in row["agents_activated"].split(";") if name
                 ]
                 rows.append(row)
 
-    print(f"Running {len(indexes)} queries in 2 modes | max_studies={args.max_studies}")
+    print(f"Running {len(indexes)} queries in {len(modes)} modes | "
+          f"max_studies={args.max_studies}")
     for index in indexes:
         for mode in modes:
             print(f"[{index + 1}/{query_count}] {mode} | {QUERIES[index]['query'][:60]}")
@@ -252,6 +266,7 @@ def main() -> None:
             print(
                 f"  agents={len(payload['agents_activated'])} "
                 f"local={payload['local_calls']} cloud={payload['cloud_calls']} "
+                f"symbolic={payload['symbolic_calls']} "
                 f"saved={payload['cloud_calls_saved']} "
                 f"time={payload['duration_sec']}s signals={payload['signals_detected']}"
             )
@@ -269,7 +284,8 @@ def main() -> None:
     RESULTS_CSV.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "query", "mode", "agents_activated", "local_calls", "cloud_calls",
-        "cloud_calls_saved", "duration_sec", "signals_detected",
+        "symbolic_calls", "cloud_calls_saved", "duration_sec",
+        "signals_detected",
     ]
     with RESULTS_CSV.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)

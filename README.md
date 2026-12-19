@@ -80,33 +80,71 @@ Then open <http://localhost:3000/dashboard/audit>.
 This query reliably returns signals in about 30 seconds. The review queue already
 holds 3 pending items for the live Approve/Reject demo.
 
-### Benchmark: All-Cloud Baseline vs. MOSAIC+ Selective Hybrid
+### Neuro-Symbolic Architecture
+
+Three of the six specialist agents do exact arithmetic and SQL lookups, not
+judgement calls. When `USE_NEURO_SYMBOLIC=true`, those three run on a
+deterministic **Symbolic Compliance Layer** (`agents/symbolic_rules.py`) with
+**0 LLM calls**. The other three agents and the supervisor brief stay on cloud
+Gemini (the **Neural Tier**).
+
+| Layer            | Agents                                                                 | Cost        |
+| ---------------- | ---------------------------------------------------------------------- | ----------- |
+| Symbolic tier    | `missing_results_agent`, `timeline_agent`, `track_record_agent`        | 0 LLM calls |
+| Neural tier      | `side_effect_agent`, `broken_promises_agent`, `pattern_finder_agent`, supervisor brief | Gemini |
+
+The symbolic rules query Supabase directly (`statement_cache_size=0`):
+
+- `missing_results_rule` — COMPLETED, `results_posted=false`, more than 365
+  days past primary completion (FDAAA 801). TERMINATED studies are skipped.
+- `timeline_delay_rule` — exact `days_overdue` between primary completion and
+  results posting (or today), flagged past the 180-day silence threshold.
+- `track_record_rule` — per-sponsor `total_studies`, `posted_results`,
+  `missing_results`, `avg_delay_days`, `credibility_score`; flags repeat
+  offenders.
+
+Each rule returns the same signal schema the LLM agents return, so the HITL
+gate, API and dashboard need no change.
+
+### Benchmark: Three-Way Ablation
 
 Five clinical audit queries, `max_studies=2`, same LangGraph pipeline. Results in
 `eval/benchmark_results.csv`.
 
-| Metric                     | All-Cloud Baseline | MOSAIC+ Hybrid | Change        |
-| -------------------------- | ------------------ | -------------- | ------------- |
-| Cloud calls (5 queries)    | 222                | 42             | **−81.1 %**   |
-| Mean latency per query     | 98.3 s             | 22.8 s         | **4.3× faster** |
-| Agents per query           | 6                  | 1–2            | selective routing |
+| Metric                      | All-Cloud Baseline | Selective LLM Hybrid | Neuro-Symbolic MOSAIC+ |
+| --------------------------- | ------------------ | -------------------- | ---------------------- |
+| Total cloud calls           | 222                | 42                   | **14**                 |
+| Symbolic calls              | 0                  | 0                    | 5                      |
+| Mean latency per query      | 98.3 s             | 22.8 s               | **12.4 s**             |
+| Total signals               | 21                 | 6                    | 10                     |
+| Cloud calls vs. baseline    | —                  | −81.1 %              | **−93.7 %**            |
 
-| Query                      | Baseline cloud | Hybrid cloud | Baseline time | Hybrid time |
-| -------------------------- | -------------- | ------------ | ------------- | ----------- |
-| Overdue missing results    | 39             | 17           | 89.1 s        | 25.1 s      |
-| Timeline delays            | 42             | 8            | 92.6 s        | 29.8 s      |
-| Sponsor track record       | 51             | 7            | 99.8 s        | 27.7 s      |
-| Broken promises            | 46             | 5            | 115.2 s       | 14.6 s      |
-| Safety signals             | 44             | 5            | 94.9 s        | 16.8 s      |
+| Query                   | Baseline cloud / time | Hybrid cloud / time | Neuro-symbolic cloud / symbolic / time |
+| ----------------------- | --------------------- | ------------------- | -------------------------------------- |
+| Overdue missing results | 39 / 89.1 s           | 17 / 25.1 s         | 1 / 2 / 6.2 s                          |
+| Timeline delays         | 42 / 92.6 s           | 8 / 29.8 s          | 1 / 1 / 4.5 s                          |
+| Sponsor track record    | 51 / 99.8 s           | 7 / 27.7 s          | 1 / 2 / 7.4 s                          |
+| Broken promises         | 46 / 115.2 s          | 5 / 14.6 s          | 6 / 0 / 22.3 s                         |
+| Safety signals          | 44 / 94.9 s           | 5 / 16.8 s          | 5 / 0 / 21.7 s                         |
+
+Modes:
+
+| Mode             | `USE_LOCAL_WORKERS` | `USE_NEURO_SYMBOLIC` | Behaviour                                          |
+| ---------------- | ------------------- | -------------------- | -------------------------------------------------- |
+| `baseline`       | `false`             | `false`              | All six agents on cloud Gemini                     |
+| `mosaic`         | `true`              | `false`              | Selective LLM hybrid (local tier on qwen3.5:4b)    |
+| `neuro_symbolic` | either              | `true`               | Symbolic tier for three agents + Gemini for the rest |
 
 Reproduce with:
 
 ```bash
-..\.venv\Scripts\python.exe -u eval/benchmark.py --max-studies 2
+..\.venv\Scripts\python.exe -u eval/benchmark.py --max-studies 2 --modes baseline,mosaic,neuro_symbolic
 ```
 
 > The hybrid mode routes only `track_record_agent` to local qwen3.5:4b. This
-> machine has no working GPU, so the heavier agents stay on Gemini.
+> machine has no working GPU, so the heavier agents stay on Gemini. The
+> symbolic tier measured here costs one Supabase round-trip per rule; most of
+> its latency is network time to the hosted database.
 
 ---
 
