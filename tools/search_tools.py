@@ -175,6 +175,8 @@ async def search_studies_by_meaning(
     # query[:60] takes only the first 60 characters to keep logs clean.
 
     try:
+        if _vector_store._pool is None:
+            await _vector_store.connect()
         query_embedding = await _embedder.aembed_query(query)
         results = await _vector_store.search(
             query_embedding=query_embedding,
@@ -579,6 +581,8 @@ async def search_study_chunks_by_nct_id(
     )
 
     try:
+        if _vector_store._pool is None:
+            await _vector_store.connect()
         if query:
             # If a query is provided, do semantic search filtered to
             # this specific study — returns the most relevant chunk.
@@ -656,6 +660,8 @@ async def search_papers_by_meaning(
     )
 
     try:
+        if _vector_store._pool is None:
+            await _vector_store.connect()
         query_embedding = await _embedder.aembed_query(query)
         results = await _vector_store.search(
             query_embedding=query_embedding,

@@ -36,12 +36,17 @@ class ApiError(Exception):
     """A safe, user-facing API request error."""
 
 
+class ApiTimeoutError(ApiError):
+    """The API request timed out before a response arrived."""
+
+
 def api_request(
     method: str,
     path: str,
     *,
     params: dict[str, Any] | None = None,
     payload: dict[str, Any] | None = None,
+    timeout: float = 30.0,
 ) -> Any:
     try:
         response = httpx.request(
@@ -49,8 +54,14 @@ def api_request(
             f"{API_BASE_URL}{path}",
             params=params,
             json=payload,
-            timeout=30.0,
+            timeout=timeout,
         )
+    except httpx.TimeoutException as error:
+        raise ApiTimeoutError(
+            f"The request to {API_BASE_URL}{path} timed out after "
+            f"{timeout:.0f} seconds. The audit may still be running; "
+            "try again shortly."
+        ) from error
     except httpx.RequestError as error:
         raise ApiError(
             f"Cannot reach the MOSAIC API at {API_BASE_URL}. "
@@ -389,7 +400,7 @@ def _render_sidebar(health: dict[str, Any] | None, health_error: str | None) -> 
         else:
             st.caption(f"PostgreSQL: {database_state}")
 
-        st.button("Refresh Status", use_container_width=True)
+        st.button("Refresh Status", width="stretch")
         st.divider()
         st.caption("API base URL")
         st.code(API_BASE_URL, language=None)
@@ -410,7 +421,7 @@ def _render_audit_console() -> None:
     st.subheader("Audit Query")
     preset_columns = st.columns(3)
     for column, preset in zip(preset_columns, EXAMPLE_QUERIES):
-        if column.button(preset, key=f"preset_{preset}", use_container_width=True):
+        if column.button(preset, key=f"preset_{preset}", width="stretch"):
             st.session_state["audit_query"] = preset
 
     with st.container(border=True):
@@ -429,7 +440,7 @@ def _render_audit_console() -> None:
             submitted = st.form_submit_button(
                 "Run Audit",
                 type="primary",
-                use_container_width=True,
+                width="stretch",
             )
 
     if submitted:
@@ -448,9 +459,16 @@ def _render_audit_console() -> None:
         else:
             try:
                 with st.spinner("Running the audit..."):
-                    result = api_request("POST", "/api/v1/analyze", payload=payload)
+                    result = api_request(
+                        "POST",
+                        "/api/v1/analyze",
+                        payload=payload,
+                        timeout=240.0,
+                    )
                 st.session_state["latest_analysis"] = result
                 st.success("Audit completed.")
+            except ApiTimeoutError as error:
+                st.error(f"Audit timed out: {error}")
             except ApiError as error:
                 st.error(f"Audit could not be completed: {error}")
 
@@ -622,8 +640,8 @@ def _render_review_queue() -> None:
                     help="Sent as rejection_reason when rejecting; the backend has no general notes field.",
                 )
                 approve_column, reject_column = st.columns(2)
-                approve = approve_column.form_submit_button("Approve", use_container_width=True)
-                reject = reject_column.form_submit_button("Reject", use_container_width=True)
+                approve = approve_column.form_submit_button("Approve", width="stretch")
+                reject = reject_column.form_submit_button("Reject", width="stretch")
 
             if approve or reject:
                 decision = "approve" if approve else "reject"
@@ -654,7 +672,7 @@ def _render_institutional_memory() -> None:
             sponsor_frame = pd.DataFrame(sponsors)
             st.dataframe(
                 sponsor_frame,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
                 column_config={
                     "credibility_score": st.column_config.NumberColumn(

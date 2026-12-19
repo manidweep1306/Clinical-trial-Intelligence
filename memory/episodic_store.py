@@ -264,8 +264,11 @@ class EpisodicStore:
             # have to wait for a new connection to be established.
             # There is always at least one ready.
 
-            max_size=5,
-            # Allow at most 5 simultaneous connections.
+            max_size=3,
+            statement_cache_size=0,
+            # Allow at most 3 simultaneous connections.
+            # statement_cache_size=0 is required for Supabase
+            # Transaction Mode (PgBouncer).
             # EpisodicStore is called less frequently than VectorStore
             # (agents check memory at the START of a session, not
             # on every query), so 5 connections is more than enough.

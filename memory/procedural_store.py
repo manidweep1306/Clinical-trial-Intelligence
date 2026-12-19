@@ -314,6 +314,9 @@ class ProceduralStore:
             # at the start of every run so there is always at least
             # one call. Having 1 ready avoids connection setup latency.
             max_size=3,
+            statement_cache_size=0,
+            # statement_cache_size=0 is required for Supabase
+            # Transaction Mode (PgBouncer).
             # Procedural memory calls are infrequent — one load per
             # agent per run. 3 connections is more than enough.
         )

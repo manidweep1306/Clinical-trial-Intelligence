@@ -56,7 +56,8 @@ class HITLGate:
             user=settings.db_user,
             password=settings.db_password,
             min_size=1,
-            max_size=5,
+            max_size=3,
+            statement_cache_size=0,
         )
 
     async def process_signal(self, signal: dict[str, Any]) -> dict[str, Any]:

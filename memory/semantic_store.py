@@ -145,8 +145,11 @@ class SemanticStore:
             # Semantic store is called after every study analysis,
             # so there is always at least one active call during a run.
 
-            max_size=5,
-            # Allow up to 5 simultaneous connections.
+            max_size=3,
+            statement_cache_size=0,
+            # Allow up to 3 simultaneous connections.
+            # statement_cache_size=0 is required for Supabase
+            # Transaction Mode (PgBouncer).
             # The Track Record agent runs in parallel with other agents,
             # so multiple sponsor profile updates can happen at once.
         )

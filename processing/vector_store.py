@@ -80,12 +80,12 @@ logger = setup_logging(__name__)
 # CONFIGURATION
 # ─────────────────────────────────────────────────────────────
 
-POOL_MIN_SIZE = 2
+POOL_MIN_SIZE = 1
 # Minimum number of database connections to keep open at all times.
 # Think of a connection pool like a team of workers —
 # we always keep at least 2 ready to handle requests immediately.
 
-POOL_MAX_SIZE = 10
+POOL_MAX_SIZE = 3
 # Maximum number of connections allowed at the same time.
 # More connections = more parallelism but more DB memory usage.
 # 10 is a safe ceiling for our db-f1-micro Cloud SQL instance.
@@ -173,7 +173,10 @@ class VectorStore:
 
             min_size=POOL_MIN_SIZE,
             max_size=POOL_MAX_SIZE,
-            # Keep between 2 and 10 connections in the pool.
+            statement_cache_size=0,
+            # Keep between 1 and 3 connections in the pool.
+            # statement_cache_size=0 is required for Supabase
+            # Transaction Mode (PgBouncer).
 
             init=self._init_connection,
             # This is the KEY parameter — explained in detail below.
@@ -182,6 +185,11 @@ class VectorStore:
         )
 
         logger.info("Connection pool created successfully")
+
+    async def connect(self) -> None:
+        """Lazily creates the pool if it does not exist yet."""
+        if self._pool is None:
+            await self.init()
 
     async def _init_connection(self, conn: asyncpg.Connection) -> None:
         """
@@ -275,6 +283,9 @@ class VectorStore:
 
         saved_count = 0
 
+        if self._pool is None:
+            await self.connect()
+
         async with self._pool.acquire() as conn:
             # acquire() checks out one connection from the pool.
             # When this block exits, the connection is returned
@@ -354,6 +365,9 @@ class VectorStore:
         Args:
             study_data: Dictionary of study fields to save.
         """
+
+        if self._pool is None:
+            await self.connect()
 
         async with self._pool.acquire() as conn:
             await conn.execute(
@@ -522,6 +536,9 @@ class VectorStore:
         #   Return only the top N results.
         #   We do not want all 300 chunks — just the most relevant ones.
 
+        if self._pool is None:
+            await self.connect()
+
         async with self._pool.acquire() as conn:
             rows = await conn.fetch(query, *params)
             # conn.fetch() runs the query and returns ALL matching rows.
@@ -554,6 +571,9 @@ class VectorStore:
             Total count of rows in the chunks table.
         """
 
+        if self._pool is None:
+            await self.connect()
+
         async with self._pool.acquire() as conn:
             result = await conn.fetchval("SELECT COUNT(*) FROM chunks")
             # fetchval() returns a single value — perfect for COUNT(*).
@@ -578,6 +598,9 @@ class VectorStore:
             True if this study already has chunks in the database.
             False if it has not been processed yet.
         """
+
+        if self._pool is None:
+            await self.connect()
 
         async with self._pool.acquire() as conn:
             count = await conn.fetchval(

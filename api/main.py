@@ -133,10 +133,11 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if settings.api_env == "development" else [],
-    # Development: allow ALL origins (convenient for testing)
-    # Production:  allow NO origins via CORS (Cloud Run handles auth)
-    # settings.api_env comes from .env: "development" or "production"
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    # Allow the local Next.js dashboard origins.
 
     allow_credentials=True,
     allow_methods=["*"],
@@ -213,7 +214,8 @@ async def health_check():
         pool = await asyncpg.create_pool(
             host=settings.db_host, port=settings.db_port,
             database=settings.db_name, user=settings.db_user,
-            password=settings.db_password, min_size=1, max_size=2,
+            password=settings.db_password, min_size=1, max_size=3,
+            statement_cache_size=0,
         )
         async with pool.acquire() as conn:
             signals_count  = await conn.fetchval("SELECT COUNT(*) FROM signals") or 0
