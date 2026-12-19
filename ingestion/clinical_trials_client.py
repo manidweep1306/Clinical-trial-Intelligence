@@ -281,6 +281,12 @@ class ClinicalTrialsClient:
         # Pass a list for multiple: ["COMPLETED", "RECRUITING"]
         # None means return studies of any status.
 
+        advanced_filter: str | None = None,
+        # Raw ClinicalTrials.gov filter.advanced expression.
+        # Example: "AREA[PrimaryCompletionDate]RANGE[2019-01-01,2023-12-31]"
+        # This is how we ask for trials that finished inside a date window.
+        # None means no advanced filter.
+
         max_results: int = 100,
         # Maximum number of studies to return in total.
         # Default is 100 — a safe number for testing.
@@ -356,6 +362,7 @@ class ClinicalTrialsClient:
                 intervention=intervention,
                 sponsor=sponsor,
                 status=status,
+                advanced_filter=advanced_filter,
                 page_token=next_page_token,
             )
             # Build the query parameters for this specific page request.
@@ -516,6 +523,7 @@ class ClinicalTrialsClient:
         intervention: str | None,
         sponsor: str | None,
         status: list[str] | None,
+        advanced_filter: str | None,
         page_token: str | None,
     ) -> dict[str, Any]:
         """
@@ -574,6 +582,11 @@ class ClinicalTrialsClient:
             # ["COMPLETED", "RECRUITING"] → "COMPLETED|RECRUITING"
             # Using comma here would cause a 403 error — we discovered
             # this through debugging. Pipe is the correct separator.
+
+        if advanced_filter:
+            params["filter.advanced"] = advanced_filter
+            # filter.advanced accepts ClinicalTrials.gov's search syntax.
+            # We use it for date range filters that query.* cannot express.
 
         if page_token:
             params["pageToken"] = page_token

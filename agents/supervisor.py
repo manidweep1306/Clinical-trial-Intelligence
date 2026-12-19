@@ -107,7 +107,9 @@ async def supervisor_route(state: MosaicState) -> dict:
     # This lets us later query: "show me all signals from run X."
 
     task = state.get("task", "")
-    selected_agents = route_agents(task)
+    # A caller can pre-select agents (the benchmark baseline runs all six).
+    # Otherwise the router picks specialists from the task text.
+    selected_agents = state.get("agents_to_run") or route_agents(task)
     set_activated_agents(selected_agents)
 
     logger.info(

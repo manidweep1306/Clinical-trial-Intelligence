@@ -11,9 +11,11 @@ from langchain_ollama import ChatOllama
 
 from config.settings import settings
 
+# Agents that run on the local qwen3.5:4b model.
+# Only the track-record agent is local here: on this CPU-only machine
+# the heavier agents (missing results, timeline) take several minutes
+# per run, which is too slow for a live demo. They stay on Gemini.
 LOCAL_TIER_AGENTS = {
-    "missing_results_agent",
-    "timeline_agent",
     "track_record_agent",
 }
 CLOUD_TIER_AGENTS = {
@@ -61,6 +63,8 @@ def get_llm_for_agent(agent_name: str):
             base_url=settings.ollama_base_url,
             temperature=0,
             num_ctx=settings.ollama_num_ctx,
+            num_gpu=settings.ollama_num_gpu,
+            num_predict=settings.ollama_num_predict,
             reasoning=False,
         )
 

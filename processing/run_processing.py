@@ -44,7 +44,10 @@
 #   2024-03-15 14:32:45 | INFO | Chunks stored     : 312
 ##############################################################################
 
-import asyncio 
+import argparse
+import asyncio
+from pathlib import Path
+
 from ingestion.document_parser import ParsedStudy
 from ingestion.gcs_store import GCSStore
 from processing.chunker import Chunker
@@ -55,7 +58,7 @@ from config.logging_config import setup_logging
 logger = setup_logging(__name__)
 
 
-async def run_processing():
+async def run_processing(selected_nct_ids: list[str] | None = None):
     """
     Runs the complete processing pipeline from start to finish.
 
@@ -67,6 +70,12 @@ async def run_processing():
     embedder = Embedder()
     logger.info("Loading parsed studies from GCS...")
     nct_ids = await gcs_store.list_processed_studies()
+    if selected_nct_ids:
+        # Process only the requested batch. This keeps a demo run small
+        # and avoids re-embedding every study already in local storage.
+        available = set(nct_ids)
+        nct_ids = [nct for nct in selected_nct_ids if nct in available]
+        logger.info(f"Restricted processing to {len(nct_ids)} selected studies")
     # Ask GCS for a list of every NCT ID we saved during ingestion.
     # Returns something like: ["NCT04788680", "NCT02208921", ...]
     logger.info(f"Found {len(nct_ids)} studies in GCS")
@@ -169,8 +178,24 @@ async def run_processing():
         logger.info("=" * 60)
 
 
+def _load_selected_ids() -> list[str]:
+    """Reads an optional --nct-ids or --nct-ids-file selection."""
+    parser = argparse.ArgumentParser(description="Run MOSAIC processing")
+    parser.add_argument("--nct-ids", default="",
+                        help="Comma-separated NCT IDs to process.")
+    parser.add_argument("--nct-ids-file", default="",
+                        help="File with one NCT ID per line.")
+    args = parser.parse_args()
+
+    ids = [item.strip() for item in args.nct_ids.split(",") if item.strip()]
+    if args.nct_ids_file:
+        path = Path(args.nct_ids_file)
+        ids += [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return list(dict.fromkeys(ids))
+
+
 if __name__ == "__main__":
-    asyncio.run(run_processing())
+    asyncio.run(run_processing(_load_selected_ids()))
     # asyncio.run() starts the async event loop and runs
     # run_processing() inside it — same pattern as run_ingestion.py.
     # This is the ignition key for the entire processing pipeline.

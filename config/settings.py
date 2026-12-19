@@ -110,6 +110,14 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3.5:4b"
     ollama_base_url: str = "http://localhost:11434"
     ollama_num_ctx: int = 8192
+    ollama_num_gpu: int = 0
+    ollama_num_predict: int = 400
+    # Cap each local reply. CPU inference on this machine is slow, and
+    # the agents only need short tool calls and a compact JSON signal.
+    # 0 forces CPU inference. The demo machine's CUDA PTX JIT fails
+    # for qwen3.5:4b (ollama returns a 500 CUDA error), so CPU is the
+    # only way the local tier runs here. Set OLLAMA_NUM_GPU=999 to
+    # use the GPU again on a machine where it works.
 
     # ── LANGSMITH ─────────────────────────────────────────────
 
