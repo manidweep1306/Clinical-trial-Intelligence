@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { AlertTriangle, Clock, Cloud, Cpu, FileText, Play, Save, Timer } from "lucide-react";
+import { AlertTriangle, Binary, Clock, Cloud, Cpu, FileText, Play, Save, Timer } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -212,7 +212,7 @@ export function AuditConsole() {
 
       {result && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <RoutingKpi
               label="Local Calls (Ollama)"
               value={routing?.local_calls ?? 0}
@@ -224,6 +224,12 @@ export function AuditConsole() {
               value={routing?.cloud_calls ?? 0}
               hint="Requests sent to Gemini"
               icon={Cloud}
+            />
+            <RoutingKpi
+              label="Symbolic Calls (0-LLM)"
+              value={routing?.symbolic_calls ?? 0}
+              hint="Requests handled by deterministic rules"
+              icon={Binary}
             />
             <RoutingKpi
               label="Cloud Calls Saved"
