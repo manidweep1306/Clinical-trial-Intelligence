@@ -190,6 +190,9 @@ export function SignalsRegistry() {
     getRowId: (row) => row.signal_id,
     autoResetPageIndex: false,
     enableSorting: false,
+    initialState: {
+      columnVisibility: { search: false },
+    },
   });
 
   const search = (table.getColumn("search")?.getFilterValue() as string | undefined) ?? "";
