@@ -29,7 +29,7 @@
 
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from pydantic import BaseModel, Field
 # BaseModel is the Pydantic base class for all schemas.
 # Field lets us add default values, descriptions, and constraints.
@@ -72,6 +72,15 @@ class AnalysisRequest(BaseModel):
         # le=100 means "less than or equal to 100".
         # Prevents callers from accidentally triggering massive runs.
         description="Maximum studies to analyse per agent. Default 10.",
+    )
+
+    jurisdiction: Literal["US_FDAAA_801", "IN_NDCTR_2019"] = Field(
+        default="US_FDAAA_801",
+        description=(
+            "Regulatory framework the symbolic rules apply. "
+            "US_FDAAA_801 = FDAAA 801, 42 CFR Part 11, 365-day window. "
+            "IN_NDCTR_2019 = India NDCTR 2019 / CTRI, 180-day window."
+        ),
     )
 
 
@@ -149,6 +158,8 @@ class AnalysisResponse(BaseModel):
 
     run_id:                   str
     task:                     str
+    jurisdiction:             str
+    statutory_framework:      str
     final_brief:              str
     # The GPT-4o compiled intelligence brief — the main deliverable.
     # Plain English narrative ready for an analyst to read and act on.
@@ -158,6 +169,7 @@ class AnalysisResponse(BaseModel):
     agents_activated:         list[str]
     duration_seconds:         float
     routing_metrics:          dict[str, Any]
+    signals:                  list[dict[str, Any]] = Field(default_factory=list)
     # How long the full analysis run took.
     # Useful for benchmarking and optimisation.
 

@@ -132,6 +132,7 @@ async def missing_results_node(state: MosaicState) -> dict:
             AGENT_NAME,
             nct_ids=state.get("nct_ids", []),
             max_studies=state.get("max_studies", 2),
+            jurisdiction=state.get("jurisdiction", "US_FDAAA_801"),
         )
         record_symbolic_call()
         logger.info(

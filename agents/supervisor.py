@@ -58,6 +58,7 @@ from agents.router import (
 # SignalOutput is the TypedDict that defines what one signal looks like.
 
 from config.logging_config import setup_logging
+from agents.symbolic_rules import jurisdiction_config
 
 logger = setup_logging(__name__)
 # __name__ here = "agents.supervisor"
@@ -188,6 +189,8 @@ async def supervisor_compile(state: MosaicState) -> dict:
     signals          = state.get("signals", [])
     agents_activated = state.get("agents_activated", [])
     task             = state.get("task", "")
+    jurisdiction     = state.get("jurisdiction") or "US_FDAAA_801"
+    framework        = jurisdiction_config(jurisdiction)
 
     logger.info(
         f"Supervisor compiling brief | "
@@ -201,9 +204,12 @@ async def supervisor_compile(state: MosaicState) -> dict:
         logger.info("No signals found — returning clean brief")
         return {
             "final_brief":  (
+                f"**STATUTORY FRAMEWORK:** {framework['label']} "
+                f"({framework['citation']}).\n\n"
                 "**EXECUTIVE SUMMARY:** Analysis complete. "
                 "No significant research integrity signals were detected "
-                "for the specified task and study set."
+                f"for the specified task and study set under "
+                f"{framework['short']}."
             ),
             "run_complete":     True,
         }
@@ -233,10 +239,14 @@ async def supervisor_compile(state: MosaicState) -> dict:
     # Explained in detail below in _format_signals_for_llm.
 
     # ── BUILD THE PROMPT FOR GPT-4o ───────────────────────────────────────
-    system_prompt = """You are the Chief Intelligence Officer of MOSAIC —
+    system_prompt = f"""You are the Chief Intelligence Officer of MOSAIC —
 a clinical trial research integrity system. Your job is to compile
 a professional executive intelligence brief from the signals generated
 by specialist AI agents.
+
+STATUTORY FRAMEWORK FOR THIS RUN: {framework['label']}.
+Open the brief with a line that names this framework exactly, and cite
+it again wherever you list a finding. Do not cite any other regime.
 
 BRIEF FORMAT:
 1. EXECUTIVE SUMMARY — 2-3 sentences summarising the most critical findings
@@ -257,6 +267,9 @@ Be specific — include NCT IDs, sponsor names, and exact timeframes.
 
     human_prompt = f"""
 ANALYSIS TASK: {task}
+
+STATUTORY FRAMEWORK: {framework['label']}
+STATUTORY CITATION: {framework['citation']}
 
 SIGNALS FOUND BY AGENTS:
 {signals_text}
@@ -300,7 +313,7 @@ Please compile the final intelligence brief now.
         # If GPT-4o call fails, fall back to a structured plain-text brief.
         # The run should not crash just because the LLM had an issue.
         logger.error(f"LLM brief compilation failed | error={e}")
-        final_brief = _fallback_brief(signals, agents_activated, task)
+        final_brief = _fallback_brief(signals, agents_activated, task, jurisdiction)
         # _fallback_brief() generates a basic brief from the raw signal
         # data without using GPT-4o — explained below.
 
@@ -365,6 +378,10 @@ def _format_signals_for_llm(signals: list[SignalOutput]) -> str:
         # 0.847 → 0.85. Clean and readable.
 
         lines.append(f"  Summary:     {signal.get('summary', '')}")
+        if signal.get("statutory_citation"):
+            lines.append(
+                f"  Citation:    {signal.get('statutory_citation')}"
+            )
         lines.append("")
         # Empty string adds a blank line between signals —
         # makes the text block much easier for GPT-4o to parse.
@@ -382,6 +399,7 @@ def _fallback_brief(
     signals:          list,
     agents_activated: list,
     task:             str,
+    jurisdiction:     str = "US_FDAAA_801",
 ) -> str:
     """
     Generates a basic structured brief WITHOUT using GPT-4o.
@@ -400,9 +418,14 @@ def _fallback_brief(
         A plain text brief built directly from signal data.
     """
 
+    framework = jurisdiction_config(jurisdiction)
     lines = [
+        f"**STATUTORY FRAMEWORK:** {framework['label']}",
+        f"**CITATION:** {framework['citation']}",
+        "",
         "**EXECUTIVE SUMMARY:**",
-        f"Analysis complete. {len(signals)} signal(s) detected.",
+        f"Analysis complete. {len(signals)} signal(s) detected "
+        f"under {framework['short']}.",
         "",
         "**SIGNALS BY PRIORITY:**",
         "",

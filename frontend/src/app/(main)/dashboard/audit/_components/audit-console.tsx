@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { AlertTriangle, Binary, Clock, Cloud, Cpu, FileText, Play, Save, Timer } from "lucide-react";
+import { AlertTriangle, Binary, Clock, Cloud, Cpu, Download, FileJson, FileText, Play, Save, Timer } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,8 +19,11 @@ import {
   analyze,
   ApiTimeoutError,
   errorMessage,
+  frameworkLabel,
   LOCAL_TIER_AGENTS,
+  REGULATORY_FRAMEWORKS,
   type AnalysisResponse,
+  type Jurisdiction,
 } from "@/lib/mosaic-api";
 
 const PRESETS = [
@@ -27,6 +31,99 @@ const PRESETS = [
   "Compare reported adverse events with published papers",
   "Audit sponsor track records and protocol deviations",
 ] as const;
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function dossierPayload(result: AnalysisResponse, query: string) {
+  return {
+    generated_at: new Date().toISOString(),
+    run_id: result.run_id,
+    query,
+    jurisdiction: result.jurisdiction,
+    statutory_framework: result.statutory_framework,
+    telemetry: {
+      symbolic_calls: result.routing_metrics.symbolic_calls ?? 0,
+      cloud_calls: result.routing_metrics.cloud_calls,
+      local_calls: result.routing_metrics.local_calls,
+      latency_seconds: result.duration_seconds,
+    },
+    executive_brief: result.final_brief,
+    signals: result.signals,
+  };
+}
+
+function buildDossierHtml(result: AnalysisResponse, query: string): string {
+  const routing = result.routing_metrics;
+  const generatedAt = new Date().toLocaleString();
+  const rows = result.signals.length
+    ? result.signals
+        .map(
+          (signal) => `<tr>
+        <td>${escapeHtml(signal.nct_id)}</td>
+        <td>${escapeHtml(agentLabel(signal.agent))}</td>
+        <td>${escapeHtml(signal.signal_type)}</td>
+        <td class="num">${signal.confidence.toFixed(2)}</td>
+        <td>${escapeHtml(signal.statutory_citation || frameworkLabel(result.jurisdiction))}</td>
+        <td>${escapeHtml(signal.summary)}</td>
+      </tr>`,
+        )
+        .join("")
+    : '<tr><td colspan="6">No flagged studies in this run.</td></tr>';
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MOSAIC+ Regulatory Audit Dossier</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; margin: 32px; font-size: 12px; line-height: 1.5; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 20px 0 6px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+  .muted { color: #555; }
+  .meta { display: grid; grid-template-columns: 150px 1fr; gap: 2px 10px; margin-top: 12px; }
+  .meta dt { font-weight: bold; }
+  .meta dd { margin: 0; }
+  .brief { white-space: pre-wrap; border: 1px solid #ccc; border-radius: 4px; padding: 10px; background: #fafafa; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th, td { border: 1px solid #ccc; padding: 5px 6px; text-align: left; vertical-align: top; }
+  th { background: #f0f0f0; font-size: 11px; }
+  td.num { text-align: right; white-space: nowrap; }
+  .kpis { display: flex; gap: 18px; flex-wrap: wrap; }
+  .kpi span { display: block; font-size: 16px; font-weight: bold; }
+  @page { margin: 14mm; }
+</style>
+</head>
+<body>
+  <h1>MOSAIC+ Regulatory Audit Dossier</h1>
+  <div class="muted">Generated ${escapeHtml(generatedAt)}</div>
+  <dl class="meta">
+    <dt>Run ID</dt><dd>${escapeHtml(result.run_id)}</dd>
+    <dt>Audit query</dt><dd>${escapeHtml(query)}</dd>
+    <dt>Regulatory framework</dt><dd>${escapeHtml(result.statutory_framework)}</dd>
+  </dl>
+  <h2>Routing telemetry</h2>
+  <div class="kpis">
+    <div class="kpi"><span>${routing.symbolic_calls ?? 0}</span>Symbolic (0-LLM)</div>
+    <div class="kpi"><span>${routing.cloud_calls}</span>Cloud (Gemini)</div>
+    <div class="kpi"><span>${routing.local_calls}</span>Local (Ollama)</div>
+    <div class="kpi"><span>${result.duration_seconds.toFixed(2)}s</span>Latency</div>
+  </div>
+  <h2>Executive brief</h2>
+  <div class="brief">${escapeHtml(result.final_brief || "No brief generated.")}</div>
+  <h2>Flagged studies and signals (${result.signals.length})</h2>
+  <table>
+    <thead><tr><th>NCT ID</th><th>Agent</th><th>Signal</th><th>Conf.</th><th>Statutory citation</th><th>Summary</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+</body>
+</html>`;
+}
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -67,6 +164,7 @@ export function AuditConsole() {
   const [task, setTask] = useState<string>(PRESETS[0]);
   const [nctInput, setNctInput] = useState("");
   const [maxStudies, setMaxStudies] = useState(2);
+  const [jurisdiction, setJurisdiction] = useState<Jurisdiction>("US_FDAAA_801");
   const [running, setRunning] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [result, setResult] = useState<AnalysisResponse | null>(null);
@@ -98,7 +196,12 @@ export function AuditConsole() {
     startRef.current = Date.now();
 
     try {
-      const response = await analyze({ task: trimmedTask, nct_ids: nctIds, max_studies: maxStudies });
+      const response = await analyze({
+        task: trimmedTask,
+        nct_ids: nctIds,
+        max_studies: maxStudies,
+        jurisdiction,
+      });
       setResult(response);
     } catch (err) {
       setError({ message: errorMessage(err), isTimeout: err instanceof ApiTimeoutError });
@@ -107,7 +210,36 @@ export function AuditConsole() {
     }
   }
 
+  function handleExportPdf() {
+    if (!result) return;
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      setError({ message: "Allow pop-ups to open the print view of the dossier.", isTimeout: false });
+      return;
+    }
+    reportWindow.document.write(buildDossierHtml(result, task.trim()));
+    reportWindow.document.close();
+    setTimeout(() => {
+      reportWindow.focus();
+      reportWindow.print();
+    }, 300);
+  }
+
+  function handleExportJson() {
+    if (!result) return;
+    const blob = new Blob([JSON.stringify(dossierPayload(result, task.trim()), null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `mosaic-dossier-${result.run_id.slice(0, 8)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   const routing = result?.routing_metrics;
+  const auditedFramework = result ? frameworkLabel(result.jurisdiction) : frameworkLabel(jurisdiction);
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -151,7 +283,7 @@ export function AuditConsole() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="audit-nct-ids">NCT IDs (optional)</Label>
                 <Input
@@ -183,6 +315,25 @@ export function AuditConsole() {
                   aria-label="Maximum studies per agent"
                 />
                 <p className="text-muted-foreground text-xs">Maximum studies analysed per agent (1 to 10).</p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="audit-jurisdiction">Regulatory framework</Label>
+                <NativeSelect
+                  id="audit-jurisdiction"
+                  value={jurisdiction}
+                  onChange={(event) => setJurisdiction(event.target.value as Jurisdiction)}
+                  disabled={running}
+                  aria-label="Regulatory framework"
+                  className="w-full"
+                >
+                  {REGULATORY_FRAMEWORKS.map((framework) => (
+                    <NativeSelectOption key={framework.id} value={framework.id}>
+                      {framework.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <p className="text-muted-foreground text-xs">Sets the statutory deadlines the symbolic rules apply.</p>
               </div>
             </div>
 
@@ -251,13 +402,27 @@ export function AuditConsole() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                 <FileText className="size-4" aria-hidden="true" />
                 Executive Brief
+                <Badge variant="outline" className="gap-1 font-normal">
+                  {auditedFramework}
+                </Badge>
               </CardTitle>
               <CardDescription>
-                {result.total_signals} signals found · {result.signals_requiring_review} sent to human review
+                {result.total_signals} signals found · {result.signals_requiring_review} sent to human review ·{" "}
+                {result.statutory_framework}
               </CardDescription>
+              <CardAction className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={handleExportJson}>
+                  <FileJson data-icon="inline-start" />
+                  JSON
+                </Button>
+                <Button size="sm" onClick={handleExportPdf}>
+                  <Download data-icon="inline-start" />
+                  Export Dossier (PDF)
+                </Button>
+              </CardAction>
             </CardHeader>
             <CardContent>
               <div className="bg-muted/40 rounded-lg border p-4 text-sm leading-relaxed whitespace-pre-wrap">

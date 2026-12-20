@@ -62,6 +62,57 @@ SIGNAL_TYPES = {
 FDAAA_REPORTING_WINDOW_DAYS = 365
 TIMELINE_SILENCE_THRESHOLD_DAYS = 180
 
+# ── JURISDICTIONS ────────────────────────────────────────────────────────
+# Two statutory regimes the rule engine can apply. US_FDAAA_801 is the
+# default and keeps the original behaviour exactly: 365-day window and
+# TERMINATED trials skipped. IN_NDCTR_2019 is stricter: a 180-day window,
+# TERMINATED trials are not exempt, and the first day past the deadline
+# already raises a signal.
+DEFAULT_JURISDICTION = "US_FDAAA_801"
+JURISDICTIONS: dict[str, dict] = {
+    "US_FDAAA_801": {
+        "label": "US FDA — FDAAA 801 (42 CFR Part 11)",
+        "short": "FDAAA 801",
+        "citation": "42 CFR 11.44 (FDAAA 801) — results due 365 days after primary completion",
+        "reporting_window_days": FDAAA_REPORTING_WINDOW_DAYS,
+        "include_terminated": False,
+    },
+    "IN_NDCTR_2019": {
+        "label": "India CDSCO — NDCTR 2019 / CTRI",
+        "short": "NDCTR 2019",
+        "citation": (
+            "NDCTR 2019, Rule 35 and Third Schedule (CDSCO); ICMR CTRI "
+            "disclosure policy — results summary due 180 days after completion"
+        ),
+        "reporting_window_days": 180,
+        "include_terminated": True,
+    },
+}
+
+# Sponsor-name hints for India-linked trials. The studies table has no
+# country column, so this tag is best effort and never filters a row out.
+_INDIA_SPONSOR_HINTS = (
+    "india", "icmr", "aiims", "cdsco", "ctri", "tata memorial",
+    "pgimer", "jipmer", "vellore", "sanjay gandhi", "postgraduate institute",
+)
+
+
+def jurisdiction_config(jurisdiction: str | None) -> dict:
+    """Return the rule parameters for a jurisdiction, defaulting to US FDAAA 801."""
+    return JURISDICTIONS.get(jurisdiction or DEFAULT_JURISDICTION,
+                             JURISDICTIONS[DEFAULT_JURISDICTION])
+
+
+def jurisdiction_label(jurisdiction: str | None) -> str:
+    """Human-readable name of the applied statutory framework."""
+    return jurisdiction_config(jurisdiction)["label"]
+
+
+def is_india_linked(sponsor: str | None) -> bool:
+    """Best-effort tag from the sponsor name; no country data in the corpus."""
+    text = (sponsor or "").lower()
+    return any(hint in text for hint in _INDIA_SPONSOR_HINTS)
+
 # Repeat-offender thresholds for the sponsor rule.
 REPEAT_OFFENDER_MIN_MISSING = 2
 REPEAT_OFFENDER_MIN_RATE = 0.25
@@ -149,7 +200,23 @@ def days_between(start: date, end: date) -> int:
     return (end - start).days
 
 
-def _missing_confidence(days_overdue: int) -> float:
+def _missing_confidence(
+    days_overdue: int,
+    jurisdiction: str = DEFAULT_JURISDICTION,
+) -> float:
+    if jurisdiction == "IN_NDCTR_2019":
+        # Stricter Indian profile: the first day past the 180-day deadline
+        # is already a reportable failure.
+        if days_overdue >= 730:
+            return 0.95
+        if days_overdue >= 365:
+            return 0.90
+        if days_overdue >= 180:
+            return 0.85
+        if days_overdue >= 0:
+            return 0.80
+        return 0.0
+    # US FDAAA 801: unchanged from the original rule.
     if days_overdue >= 1825:
         return 0.95
     if days_overdue >= 730:
@@ -199,15 +266,34 @@ def _signal(
     summary: str,
     evidence: list[str],
     confidence: float,
+    jurisdiction: str = DEFAULT_JURISDICTION,
+    india_linked: bool = False,
 ) -> dict:
-    """Build a signal in the exact schema every agent already returns."""
+    """Build a signal in the exact schema every agent already returns.
+
+    The statutory framework is written into the evidence list and kept in
+    two extra keys, so the API and the dossier export can cite it.
+    """
+    config = jurisdiction_config(jurisdiction)
+    evidence_block = list(evidence) + [
+        f"jurisdiction={jurisdiction}",
+        f"statutory_framework={config['label']}",
+        f"statutory_citation={config['citation']}",
+    ]
+    if config["include_terminated"]:
+        evidence_block.append(
+            "india_linked=" + ("true" if india_linked else "false")
+            + " (sponsor-name tag; the corpus has no country field)"
+        )
     return {
         "agent": agent,
         "signal_type": SIGNAL_TYPES[agent],
         "nct_id": nct_id,
         "summary": summary,
-        "evidence": evidence,
+        "evidence": evidence_block,
         "confidence": round(float(confidence), 2),
+        "jurisdiction": jurisdiction,
+        "statutory_citation": config["citation"],
     }
 
 
@@ -217,11 +303,19 @@ async def missing_results_rule(
     nct_ids: list[str] | None = None,
     max_studies: int = 2,
     today: date | None = None,
+    jurisdiction: str = DEFAULT_JURISDICTION,
 ) -> list[dict]:
-    """Flag COMPLETED studies with no results 365+ days after completion.
+    """Flag studies with no results after the reporting deadline.
 
-    TERMINATED studies are skipped on purpose: FDAAA 801 exempts them.
+    US_FDAAA_801 (default): COMPLETED only, 365 days, TERMINATED exempt.
+    IN_NDCTR_2019: 180 days, and TERMINATED trials are not exempt.
     """
+    config = jurisdiction_config(jurisdiction)
+    window_days = int(config["reporting_window_days"])
+    status_filter = (
+        "('COMPLETED', 'TERMINATED')"
+        if config["include_terminated"] else "('COMPLETED')"
+    )
     today = today or date.today()
     started = time.perf_counter()
     pool = await _get_pool()
@@ -230,7 +324,7 @@ async def missing_results_rule(
         SELECT s.nct_id, s.sponsor, s.status, s.completion_date,
                (($2::date - {_COMPLETION_TS}) - $3::int) AS days_overdue
         FROM studies s
-        WHERE s.status = 'COMPLETED'
+        WHERE s.status IN {status_filter}
           AND s.results_posted = FALSE
           AND {_COMPLETION_TS} IS NOT NULL
           AND (($2::date - {_COMPLETION_TS}) - $3::int) >= 0
@@ -238,8 +332,7 @@ async def missing_results_rule(
         ORDER BY days_overdue DESC
         LIMIT $4::int
     """
-    params: list = [nct_ids or None, today, FDAAA_REPORTING_WINDOW_DAYS,
-                    max_studies]
+    params: list = [nct_ids or None, today, window_days, max_studies]
 
     try:
         async with pool.acquire() as conn:
@@ -249,27 +342,48 @@ async def missing_results_rule(
 
     signals: list[dict] = []
     for row in rows:
-        if row["status"] != "COMPLETED":  # explicit guard: never TERMINATED
-            continue
+        status_note = ""
+        if row["status"] != "COMPLETED":
+            # US keeps the FDAAA exemption. The India profile counts a
+            # terminated trial as a disclosure failure instead of skipping it.
+            if not config["include_terminated"]:
+                continue
+            status_note = f" Status is {row['status']}, not exempt under NDCTR 2019."
         days_overdue = int(row["days_overdue"])
-        confidence = _missing_confidence(days_overdue)
+        confidence = _missing_confidence(days_overdue, jurisdiction)
         if confidence == 0.0:
             continue
-        signals.append(_signal(
-            agent=MISSING_RESULTS_AGENT,
-            nct_id=row["nct_id"],
-            summary=(
+        if config["include_terminated"]:
+            summary = (
+                f"{row['nct_id']} completed on {row['completion_date']} and "
+                f"still has no posted results: {days_overdue} days past the "
+                f"NDCTR 2019 {window_days}-day deadline. Sponsor: "
+                f"{row['sponsor']}.{status_note}"
+            )
+            evidence_status = (
+                f"status={row['status']}, results_posted=false"
+            )
+        else:
+            summary = (
                 f"{row['nct_id']} completed on {row['completion_date']} and "
                 f"still has no posted results: {days_overdue} days past the "
                 f"FDAAA 801 365-day deadline. Sponsor: {row['sponsor']}."
-            ),
+            )
+            evidence_status = "status=COMPLETED, results_posted=false"
+        signals.append(_signal(
+            agent=MISSING_RESULTS_AGENT,
+            nct_id=row["nct_id"],
+            summary=summary,
             evidence=[
-                "status=COMPLETED, results_posted=false",
+                evidence_status,
                 f"primary_completion_date={row['completion_date']}",
-                f"days_overdue={days_overdue} (deadline = completion + 365 days)",
+                f"days_overdue={days_overdue} (deadline = completion + "
+                f"{window_days} days)",
                 f"sponsor={row['sponsor']}",
             ],
             confidence=confidence,
+            jurisdiction=jurisdiction,
+            india_linked=is_india_linked(row["sponsor"]),
         ))
 
     record_timing(
@@ -289,13 +403,21 @@ async def timeline_delay_rule(
     nct_ids: list[str] | None = None,
     max_studies: int = 2,
     today: date | None = None,
+    jurisdiction: str = DEFAULT_JURISDICTION,
 ) -> list[dict]:
     """Report exact days_overdue between primary completion and results.
 
     An unposted result is measured against today. A posted result counts as
     on time (the corpus stores no posting date). Flags anything more than
-    the 180-day silence threshold past the 365-day reporting deadline.
+    the 180-day silence threshold past the reporting deadline (365 days for
+    FDAAA 801, 180 days for NDCTR 2019).
     """
+    config = jurisdiction_config(jurisdiction)
+    window_days = int(config["reporting_window_days"])
+    status_filter = (
+        "('COMPLETED', 'TERMINATED')"
+        if config["include_terminated"] else "('COMPLETED')"
+    )
     today = today or date.today()
     started = time.perf_counter()
     pool = await _get_pool()
@@ -306,7 +428,7 @@ async def timeline_delay_rule(
                ($2::date - {_COMPLETION_TS}) AS days_elapsed,
                (($2::date - {_COMPLETION_TS}) - $3::int) AS days_overdue
         FROM studies s
-        WHERE s.status = 'COMPLETED'
+        WHERE s.status IN {status_filter}
           AND s.results_posted = FALSE
           AND {_COMPLETION_TS} IS NOT NULL
           AND (($2::date - {_COMPLETION_TS}) - $3::int) > $4::int
@@ -314,7 +436,7 @@ async def timeline_delay_rule(
         ORDER BY days_overdue DESC
         LIMIT $5::int
     """
-    params: list = [nct_ids or None, today, FDAAA_REPORTING_WINDOW_DAYS,
+    params: list = [nct_ids or None, today, window_days,
                     TIMELINE_SILENCE_THRESHOLD_DAYS, max_studies]
 
     try:
@@ -332,6 +454,10 @@ async def timeline_delay_rule(
             continue
         reference = today
         posting = "today (results still not posted)"
+        framework_note = (
+            f" Framework: NDCTR 2019 {window_days}-day reporting deadline."
+            if config["include_terminated"] else ""
+        )
         signals.append(_signal(
             agent=TIMELINE_AGENT,
             nct_id=row["nct_id"],
@@ -339,15 +465,19 @@ async def timeline_delay_rule(
                 f"{row['nct_id']} reporting window is {days_overdue} days "
                 f"overdue. Completed {row['completion_date']}, results "
                 f"reference {reference.isoformat()} ({posting})."
+                f"{framework_note}"
             ),
             evidence=[
                 f"primary_completion_date={row['completion_date']}",
                 f"reference_date={reference.isoformat()}",
                 f"days_elapsed={elapsed}",
-                f"days_overdue={days_overdue} (deadline = completion + 365 days)",
+                f"days_overdue={days_overdue} (deadline = completion + "
+                f"{window_days} days)",
                 f"results_posted={'true' if row['results_posted'] else 'false'}",
             ],
             confidence=confidence,
+            jurisdiction=jurisdiction,
+            india_linked=is_india_linked(row["sponsor"]),
         ))
 
     record_timing(
@@ -367,6 +497,7 @@ async def track_record_rule(
     nct_ids: list[str] | None = None,
     max_studies: int = 2,
     today: date | None = None,
+    jurisdiction: str = DEFAULT_JURISDICTION,
 ) -> list[dict]:
     """Aggregate sponsor compliance straight from studies and profiles.
 
@@ -441,6 +572,8 @@ async def track_record_rule(
                 f"credibility_score={credibility:.2f}",
             ],
             confidence=confidence,
+            jurisdiction=jurisdiction,
+            india_linked=is_india_linked(row["sponsor"]),
         ))
 
     signals.sort(key=lambda item: item["confidence"], reverse=True)
@@ -469,9 +602,14 @@ async def run_symbolic_agent(
     agent_name: str,
     nct_ids: list[str] | None = None,
     max_studies: int = 2,
+    jurisdiction: str = DEFAULT_JURISDICTION,
 ) -> list[dict]:
     """Run the deterministic rule that replaces one specialist agent."""
     rule = _RULES.get(agent_name)
     if rule is None:
         raise ValueError(f"No symbolic rule for agent: {agent_name}")
-    return await rule(nct_ids=nct_ids, max_studies=max_studies)
+    return await rule(
+        nct_ids=nct_ids,
+        max_studies=max_studies,
+        jurisdiction=jurisdiction,
+    )

@@ -26,6 +26,7 @@ from fastapi.responses import JSONResponse
 
 from api.schemas import AnalysisRequest, AnalysisResponse
 from api.dependencies import get_hitl_gate, get_graph
+from agents.symbolic_rules import jurisdiction_label
 from graph.hitl import HITLGate
 from agents.router import (
     begin_routing_run,
@@ -102,6 +103,7 @@ async def run_analysis(
             "task":        request.task,
             "nct_ids":     request.nct_ids,
             "max_studies": request.max_studies,
+            "jurisdiction": request.jurisdiction,
             "messages":    [],
             "signals":     [],
             "agents_activated": [],
@@ -167,15 +169,33 @@ async def run_analysis(
             f"duration={duration}s"
         )
 
+        response_signals = [
+            {
+                "nct_id": signal.get("nct_id", "N/A"),
+                "agent": signal.get("agent", ""),
+                "signal_type": signal.get("signal_type", ""),
+                "summary": signal.get("summary", ""),
+                "confidence": signal.get("confidence", 0.0),
+                "evidence": signal.get("evidence", []),
+                "jurisdiction": signal.get("jurisdiction", request.jurisdiction),
+                "statutory_citation": signal.get("statutory_citation", ""),
+                "hitl_action": signal.get("hitl_action"),
+            }
+            for signal in processed_signals
+        ]
+
         return AnalysisResponse(
             run_id=run_id,
             task=request.task,
+            jurisdiction=request.jurisdiction,
+            statutory_framework=jurisdiction_label(request.jurisdiction),
             final_brief=result.get("final_brief", "No brief generated."),
             total_signals=len(signals),
             signals_requiring_review=signals_requiring_review,
             agents_activated=agents_activated,
             duration_seconds=duration,
             routing_metrics=routing_metrics,
+            signals=response_signals,
         )
 
     except Exception as e:

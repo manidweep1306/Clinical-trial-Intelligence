@@ -63,10 +63,37 @@ export interface SignalDetail extends Signal {
   evidence: string | null;
 }
 
+export type Jurisdiction = "US_FDAAA_801" | "IN_NDCTR_2019";
+
+export const REGULATORY_FRAMEWORKS: {
+  id: Jurisdiction;
+  label: string;
+  short: string;
+  citation: string;
+}[] = [
+  {
+    id: "US_FDAAA_801",
+    label: "US — FDAAA 801 (42 CFR 11.44)",
+    short: "FDAAA 801",
+    citation: "42 CFR 11.44 (FDAAA 801)",
+  },
+  {
+    id: "IN_NDCTR_2019",
+    label: "India — NDCTR 2019 (CDSCO / CTRI)",
+    short: "NDCTR 2019",
+    citation: "NDCTR 2019, Rule 35 and Third Schedule",
+  },
+];
+
+export function frameworkLabel(jurisdiction: string | undefined): string {
+  return REGULATORY_FRAMEWORKS.find((framework) => framework.id === jurisdiction)?.short ?? "FDAAA 801";
+}
+
 export interface AnalysisRequest {
   task: string;
   nct_ids: string[];
   max_studies: number;
+  jurisdiction: Jurisdiction;
 }
 
 export interface RoutingMetrics {
@@ -80,15 +107,30 @@ export interface RoutingMetrics {
   [key: string]: unknown;
 }
 
+export interface AnalysisSignal {
+  nct_id: string;
+  agent: string;
+  signal_type: string;
+  summary: string;
+  confidence: number;
+  evidence?: string[];
+  jurisdiction?: string;
+  statutory_citation?: string;
+  hitl_action?: string | null;
+}
+
 export interface AnalysisResponse {
   run_id: string;
   task: string;
+  jurisdiction: string;
+  statutory_framework: string;
   final_brief: string;
   total_signals: number;
   signals_requiring_review: number;
   agents_activated: string[];
   duration_seconds: number;
   routing_metrics: RoutingMetrics;
+  signals: AnalysisSignal[];
 }
 
 export interface ReviewQueueItem {
