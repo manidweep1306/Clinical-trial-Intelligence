@@ -22,10 +22,9 @@ jobs:
             echo "SUPABASE_URL or SUPABASE_KEY secret is not set."
             exit 1
           fi
-          url="${SUPABASE_URL%/}/rest/v1/"
+          url="${SUPABASE_URL%/}/rest/v1/studies?select=nct_id&limit=1"
           code=$(curl -s -o /dev/null -w "%{http_code}" \
             -H "apikey: $SUPABASE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_KEY" \
             "$url")
           echo "Supabase REST response: $code"
           case "$code" in
