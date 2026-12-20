@@ -1,0 +1,34 @@
+name: Supabase Keep Alive
+
+# Free-tier Supabase projects pause after about one week without traffic.
+# A small REST request every three days keeps the database awake between
+# reviews and the End Viva.
+
+on:
+  schedule:
+    - cron: "0 0 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST endpoint
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_KEY secret is not set."
+            exit 1
+          fi
+          url="${SUPABASE_URL%/}/rest/v1/"
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_KEY" \
+            "$url")
+          echo "Supabase REST response: $code"
+          case "$code" in
+            2*|3*) exit 0 ;;
+            *) echo "Unexpected response"; exit 1 ;;
+          esac

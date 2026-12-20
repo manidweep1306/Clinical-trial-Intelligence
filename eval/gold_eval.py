@@ -251,7 +251,7 @@ def write_report(
         ),
         (
             f"| llm (Gemini) | {len(subset)} | — | — | — | — | — | — | — | "
-            f"— | not measured: {llm['error']} |"
+            f"— | not measured: {llm.get('error', 'unknown')} |"
             if llm_failed
             else _row(
                 "llm (Gemini)", len(subset), llm_counts,

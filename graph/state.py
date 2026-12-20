@@ -29,9 +29,11 @@ class SignalOutput(TypedDict):
 class MosaicState(TypedDict):
 
     # ── TASK INPUT ─────────────────────────────────────────────
-    task:        str
-    nct_ids:     list[str]
-    max_studies: int
+    task:         str
+    nct_ids:      list[str]
+    max_studies:  int
+    # "US_FDAAA_801" (default) or "IN_NDCTR_2019".
+    jurisdiction: str
 
     # ── CONVERSATION HISTORY ───────────────────────────────────
     messages: Annotated[list[BaseMessage], add_messages]
