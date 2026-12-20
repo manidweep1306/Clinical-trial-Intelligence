@@ -4,17 +4,30 @@
 > in clinical trials. Six specialist agents run in parallel, three of them on
 > deterministic rules with 0 LLM calls.
 
-[![Live Demo — Coming Soon](https://img.shields.io/badge/Live%20Demo-Coming%20Soon-lightgrey.svg)](#)
-[![API Docs — Coming Soon](https://img.shields.io/badge/API%20Docs-Coming%20Soon-lightgrey.svg)](#)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-black.svg)](https://clinical-trial-intelligence-fronten.vercel.app)
+[![API Docs](https://img.shields.io/badge/API%20Docs-Swagger%20UI-green.svg)](https://clinical-trial-intelligence.onrender.com/docs)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-green.svg)](https://fastapi.tiangolo.com)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black.svg)](https://nextjs.org)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E.svg)](https://supabase.com)
-[![Hugging Face Spaces](https://img.shields.io/badge/Backend-Hugging%20Face%20Spaces-yellow.svg)](https://huggingface.co/spaces)
+[![Render](https://img.shields.io/badge/Backend-Render-46E3B7.svg)](https://render.com)
 [![Vercel](https://img.shields.io/badge/Frontend-Vercel-black.svg)](https://vercel.com)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-<!-- Replace the "#" above with the live URLs when the deployments are up. -->
+---
+
+## Live Demo
+
+| Service | URL |
+|---|---|
+| Frontend Dashboard (Vercel) | <https://clinical-trial-intelligence-fronten.vercel.app> |
+| Backend API (Render) | <https://clinical-trial-intelligence.onrender.com> |
+| Interactive API Docs (Swagger UI) | <https://clinical-trial-intelligence.onrender.com/docs> |
+| Health Check | <https://clinical-trial-intelligence.onrender.com/api/v1/health> |
+
+> **Cold start note:** The Render free-tier backend sleeps after 15 minutes of
+> inactivity. The first request after a sleep may take about 30–50 seconds to
+> wake the backend. Open the Health Check link first, then use the dashboard.
 
 ---
 
@@ -43,20 +56,21 @@ The whole stack runs at ₹0 using free tiers.
 
 | Layer | Service | What it runs |
 |---|---|---|
-| Frontend | Vercel (Next.js 16) | Dashboard and Audit Console |
-| Backend | Hugging Face Spaces, Docker SDK | FastAPI + LangGraph API on port 7860 |
-| Database | Supabase (PostgreSQL + pgvector) | Studies, signals, review queue, memory |
+| Frontend | Vercel (Hobby Free), Next.js 16, root directory `frontend/` | Dashboard and Audit Console |
+| Backend | Render (Free Web Service) | FastAPI + LangGraph API on port 7860 |
+| Database | Supabase (Free Tier), PostgreSQL + pgvector | Studies, signals, review queue, memory |
 | Keep-alive | GitHub Actions | Pings Supabase every 3 days so the free project does not pause |
+| Cloud reasoning | Gemini 2.5 Flash (Free Tier) | Selective cloud reasoning + 0-LLM symbolic tier |
 
-| Link | Status |
+| Link | URL |
 |---|---|
-| Live Demo | Coming Soon |
-| API Docs | Coming Soon |
+| Live Demo | <https://clinical-trial-intelligence-fronten.vercel.app> |
+| API Docs | <https://clinical-trial-intelligence.onrender.com/docs> |
 | Repository | [Clinical-trial-Intelligence-GCP](.) |
 
 The backend image is the root `Dockerfile`: `python:3.11-slim`, non-root user
 `user` (UID 1000), port 7860, entrypoint `api.main:app`. The build reads no
-secrets; set them in the Space settings or in Vercel.
+secrets; set them in the Render environment variables or in Vercel.
 
 ---
 
@@ -101,6 +115,14 @@ asserts an exact match with the live symbolic rule on the flagged NCT ID set,
 `days_overdue`, the jurisdiction field and the citation string.
 
 Full report: [docs/prediction_verification.md](docs/prediction_verification.md).
+
+### Live End-to-End Verification
+
+All 6 dashboard routes — overview, audit (US FDAAA 801 and India NDCTR 2019),
+signals, review, sponsors and memory — were verified live with Playwright at
+1440x900. The run showed **0 console errors, 0 CORS errors and 0 failed
+requests**. The 1-click JSON download (`mosaic-dossier-*.json`) and the
+print-ready PDF dossier export were also verified live.
 
 ### India Audit Console — live run
 
@@ -178,17 +200,17 @@ slashes are stripped, so either form works.
 
 ## Deployment
 
-### Backend — Hugging Face Spaces (Docker SDK)
+### Backend — Render (Free Web Service)
 
-1. Create a Space, choose **Docker** as the SDK, and pick the free CPU tier.
-2. Push this repository to the Space remote, or connect the GitHub repo.
-   Spaces reads the root `Dockerfile` and listens on port 7860.
-3. Add these values as **Secrets** in the Space settings:
+1. Create a **Web Service** on Render and connect the GitHub repository.
+2. Choose **Docker** as the runtime. Render reads the root `Dockerfile`
+   and detects port 7860.
+3. Add these values as **Environment Variables**:
    `GOOGLE_API_KEY`, `GCP_PROJECT_ID`, `GCS_BUCKET_NAME`, `DB_HOST`,
    `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
-4. Set `CORS_ORIGINS` as a **Variable** to the Vercel URL, for example
-   `https://mosaic.vercel.app`. Wildcards such as `https://*.vercel.app`
-   are supported, and `*` allows every origin.
+4. Set `CORS_ORIGINS` to the Vercel URL, for example
+   `https://clinical-trial-intelligence-fronten.vercel.app`. Wildcards such
+   as `https://*.vercel.app` are supported, and `*` allows every origin.
 
 `.dockerignore` keeps `.venv`, `frontend/`, `.git`, `docs/`, `__pycache__`
 and `.env` out of the image.
@@ -204,7 +226,7 @@ docker run --rm -p 7860:7860 --env-file .env mosaic-api
 
 1. Import the repository and set the root directory to `frontend`.
 2. Add the environment variable
-   `NEXT_PUBLIC_API_URL=https://<space-subdomain>.hf.space`.
+   `NEXT_PUBLIC_API_URL=https://clinical-trial-intelligence.onrender.com`.
 3. Deploy. No other config is needed.
 
 ### Database — Supabase
@@ -247,7 +269,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/analyze \
 
 ```text
 Clinical-trial-Intelligence-GCP/
-├── Dockerfile              # Hugging Face Spaces image, port 7860
+├── Dockerfile              # Render image, port 7860
 ├── .dockerignore
 ├── api/                    # FastAPI app, routers and CORS setup
 ├── agents/                 # Six specialist agents + symbolic rules
