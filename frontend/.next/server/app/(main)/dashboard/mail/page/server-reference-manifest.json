@@ -1,0 +1,35 @@
+{
+  "node": {
+    "709bf69d422f744eb5b939701b731a2a8aa834f91e": {
+      "workers": {
+        "app/(main)/dashboard/mail/page": {
+          "moduleId": 65543,
+          "async": false
+        }
+      },
+      "exportedName": "setValueToCookie",
+      "filename": "src/server/server-actions.ts"
+    },
+    "40212fe41694760558891b7fc16114e66a0300c11b": {
+      "workers": {
+        "app/(main)/dashboard/mail/page": {
+          "moduleId": 65543,
+          "async": false
+        }
+      },
+      "exportedName": "getPreference",
+      "filename": "src/server/server-actions.ts"
+    },
+    "40c50181627ace006e8cedff020b80a5697aa153ce": {
+      "workers": {
+        "app/(main)/dashboard/mail/page": {
+          "moduleId": 65543,
+          "async": false
+        }
+      },
+      "exportedName": "getValueFromCookie",
+      "filename": "src/server/server-actions.ts"
+    }
+  },
+  "edge": {}
+}

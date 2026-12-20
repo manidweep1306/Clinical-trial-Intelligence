@@ -1,0 +1,500 @@
+{
+  "node": {
+    "709bf69d422f744eb5b939701b731a2a8aa834f91e": {
+      "workers": {
+        "app/(external)/page": {
+          "moduleId": 295931,
+          "async": false
+        },
+        "app/(main)/auth/v1/login/page": {
+          "moduleId": 955635,
+          "async": false
+        },
+        "app/(main)/auth/v1/register/page": {
+          "moduleId": 63827,
+          "async": false
+        },
+        "app/(main)/auth/v2/login/page": {
+          "moduleId": 754782,
+          "async": false
+        },
+        "app/(main)/auth/v2/register/page": {
+          "moduleId": 510200,
+          "async": false
+        },
+        "app/(main)/chat/page": {
+          "moduleId": 207701,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/analytics-v1/page": {
+          "moduleId": 954275,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/crm-v1/page": {
+          "moduleId": 863588,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/default-v1/page": {
+          "moduleId": 903211,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/finance-v1/page": {
+          "moduleId": 183459,
+          "async": false
+        },
+        "app/(main)/dashboard/[...not-found]/page": {
+          "moduleId": 843661,
+          "async": false
+        },
+        "app/(main)/dashboard/academy/page": {
+          "moduleId": 994433,
+          "async": false
+        },
+        "app/(main)/dashboard/analytics/page": {
+          "moduleId": 426369,
+          "async": false
+        },
+        "app/(main)/dashboard/audit/page": {
+          "moduleId": 919450,
+          "async": false
+        },
+        "app/(main)/dashboard/calendar/page": {
+          "moduleId": 188711,
+          "async": false
+        },
+        "app/(main)/dashboard/chat/page": {
+          "moduleId": 479746,
+          "async": false
+        },
+        "app/(main)/dashboard/coming-soon/page": {
+          "moduleId": 130085,
+          "async": false
+        },
+        "app/(main)/dashboard/crm/page": {
+          "moduleId": 645042,
+          "async": false
+        },
+        "app/(main)/dashboard/crypto/page": {
+          "moduleId": 494322,
+          "async": false
+        },
+        "app/(main)/dashboard/default/page": {
+          "moduleId": 923697,
+          "async": false
+        },
+        "app/(main)/dashboard/ecommerce/page": {
+          "moduleId": 106123,
+          "async": false
+        },
+        "app/(main)/dashboard/file-manager/page": {
+          "moduleId": 656563,
+          "async": false
+        },
+        "app/(main)/dashboard/finance/page": {
+          "moduleId": 919363,
+          "async": false
+        },
+        "app/(main)/dashboard/hr/page": {
+          "moduleId": 688642,
+          "async": false
+        },
+        "app/(main)/dashboard/infrastructure/page": {
+          "moduleId": 51303,
+          "async": false
+        },
+        "app/(main)/dashboard/invoice/page": {
+          "moduleId": 915270,
+          "async": false
+        },
+        "app/(main)/dashboard/kanban/page": {
+          "moduleId": 191763,
+          "async": false
+        },
+        "app/(main)/dashboard/logistics/page": {
+          "moduleId": 411065,
+          "async": false
+        },
+        "app/(main)/dashboard/mail/page": {
+          "moduleId": 65543,
+          "async": false
+        },
+        "app/(main)/dashboard/memory/page": {
+          "moduleId": 239158,
+          "async": false
+        },
+        "app/(main)/dashboard/overview/page": {
+          "moduleId": 199713,
+          "async": false
+        },
+        "app/(main)/dashboard/page": {
+          "moduleId": 407247,
+          "async": false
+        },
+        "app/(main)/dashboard/patient-monitoring/page": {
+          "moduleId": 482355,
+          "async": false
+        },
+        "app/(main)/dashboard/productivity/page": {
+          "moduleId": 871446,
+          "async": false
+        },
+        "app/(main)/dashboard/products/page": {
+          "moduleId": 36480,
+          "async": false
+        },
+        "app/(main)/dashboard/profile/page": {
+          "moduleId": 520960,
+          "async": false
+        },
+        "app/(main)/dashboard/review/page": {
+          "moduleId": 769417,
+          "async": false
+        },
+        "app/(main)/dashboard/roles/page": {
+          "moduleId": 118161,
+          "async": false
+        },
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": 206757,
+          "async": false
+        },
+        "app/(main)/dashboard/sponsors/page": {
+          "moduleId": 632637,
+          "async": false
+        },
+        "app/(main)/dashboard/tasks/page": {
+          "moduleId": 621979,
+          "async": false
+        },
+        "app/(main)/dashboard/users/page": {
+          "moduleId": 589410,
+          "async": false
+        },
+        "app/(main)/mail/page": {
+          "moduleId": 465218,
+          "async": false
+        },
+        "app/(main)/unauthorized/page": {
+          "moduleId": 769681,
+          "async": false
+        },
+        "app/_not-found/page": {
+          "moduleId": 192323,
+          "async": false
+        }
+      },
+      "filename": "src/server/server-actions.ts",
+      "exportedName": "setValueToCookie"
+    },
+    "40212fe41694760558891b7fc16114e66a0300c11b": {
+      "workers": {
+        "app/(main)/dashboard/(legacy)/analytics-v1/page": {
+          "moduleId": 954275,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/crm-v1/page": {
+          "moduleId": 863588,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/default-v1/page": {
+          "moduleId": 903211,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/finance-v1/page": {
+          "moduleId": 183459,
+          "async": false
+        },
+        "app/(main)/dashboard/[...not-found]/page": {
+          "moduleId": 843661,
+          "async": false
+        },
+        "app/(main)/dashboard/academy/page": {
+          "moduleId": 994433,
+          "async": false
+        },
+        "app/(main)/dashboard/analytics/page": {
+          "moduleId": 426369,
+          "async": false
+        },
+        "app/(main)/dashboard/audit/page": {
+          "moduleId": 919450,
+          "async": false
+        },
+        "app/(main)/dashboard/calendar/page": {
+          "moduleId": 188711,
+          "async": false
+        },
+        "app/(main)/dashboard/chat/page": {
+          "moduleId": 479746,
+          "async": false
+        },
+        "app/(main)/dashboard/coming-soon/page": {
+          "moduleId": 130085,
+          "async": false
+        },
+        "app/(main)/dashboard/crm/page": {
+          "moduleId": 645042,
+          "async": false
+        },
+        "app/(main)/dashboard/crypto/page": {
+          "moduleId": 494322,
+          "async": false
+        },
+        "app/(main)/dashboard/default/page": {
+          "moduleId": 923697,
+          "async": false
+        },
+        "app/(main)/dashboard/ecommerce/page": {
+          "moduleId": 106123,
+          "async": false
+        },
+        "app/(main)/dashboard/file-manager/page": {
+          "moduleId": 656563,
+          "async": false
+        },
+        "app/(main)/dashboard/finance/page": {
+          "moduleId": 919363,
+          "async": false
+        },
+        "app/(main)/dashboard/hr/page": {
+          "moduleId": 688642,
+          "async": false
+        },
+        "app/(main)/dashboard/infrastructure/page": {
+          "moduleId": 51303,
+          "async": false
+        },
+        "app/(main)/dashboard/invoice/page": {
+          "moduleId": 915270,
+          "async": false
+        },
+        "app/(main)/dashboard/kanban/page": {
+          "moduleId": 191763,
+          "async": false
+        },
+        "app/(main)/dashboard/logistics/page": {
+          "moduleId": 411065,
+          "async": false
+        },
+        "app/(main)/dashboard/mail/page": {
+          "moduleId": 65543,
+          "async": false
+        },
+        "app/(main)/dashboard/memory/page": {
+          "moduleId": 239158,
+          "async": false
+        },
+        "app/(main)/dashboard/overview/page": {
+          "moduleId": 199713,
+          "async": false
+        },
+        "app/(main)/dashboard/page": {
+          "moduleId": 407247,
+          "async": false
+        },
+        "app/(main)/dashboard/patient-monitoring/page": {
+          "moduleId": 482355,
+          "async": false
+        },
+        "app/(main)/dashboard/productivity/page": {
+          "moduleId": 871446,
+          "async": false
+        },
+        "app/(main)/dashboard/products/page": {
+          "moduleId": 36480,
+          "async": false
+        },
+        "app/(main)/dashboard/profile/page": {
+          "moduleId": 520960,
+          "async": false
+        },
+        "app/(main)/dashboard/review/page": {
+          "moduleId": 769417,
+          "async": false
+        },
+        "app/(main)/dashboard/roles/page": {
+          "moduleId": 118161,
+          "async": false
+        },
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": 206757,
+          "async": false
+        },
+        "app/(main)/dashboard/sponsors/page": {
+          "moduleId": 632637,
+          "async": false
+        },
+        "app/(main)/dashboard/tasks/page": {
+          "moduleId": 621979,
+          "async": false
+        },
+        "app/(main)/dashboard/users/page": {
+          "moduleId": 589410,
+          "async": false
+        },
+        "app/(main)/mail/page": {
+          "moduleId": 465218,
+          "async": false
+        }
+      },
+      "filename": "src/server/server-actions.ts",
+      "exportedName": "getPreference"
+    },
+    "40c50181627ace006e8cedff020b80a5697aa153ce": {
+      "workers": {
+        "app/(main)/dashboard/(legacy)/analytics-v1/page": {
+          "moduleId": 954275,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/crm-v1/page": {
+          "moduleId": 863588,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/default-v1/page": {
+          "moduleId": 903211,
+          "async": false
+        },
+        "app/(main)/dashboard/(legacy)/finance-v1/page": {
+          "moduleId": 183459,
+          "async": false
+        },
+        "app/(main)/dashboard/[...not-found]/page": {
+          "moduleId": 843661,
+          "async": false
+        },
+        "app/(main)/dashboard/academy/page": {
+          "moduleId": 994433,
+          "async": false
+        },
+        "app/(main)/dashboard/analytics/page": {
+          "moduleId": 426369,
+          "async": false
+        },
+        "app/(main)/dashboard/audit/page": {
+          "moduleId": 919450,
+          "async": false
+        },
+        "app/(main)/dashboard/calendar/page": {
+          "moduleId": 188711,
+          "async": false
+        },
+        "app/(main)/dashboard/chat/page": {
+          "moduleId": 479746,
+          "async": false
+        },
+        "app/(main)/dashboard/coming-soon/page": {
+          "moduleId": 130085,
+          "async": false
+        },
+        "app/(main)/dashboard/crm/page": {
+          "moduleId": 645042,
+          "async": false
+        },
+        "app/(main)/dashboard/crypto/page": {
+          "moduleId": 494322,
+          "async": false
+        },
+        "app/(main)/dashboard/default/page": {
+          "moduleId": 923697,
+          "async": false
+        },
+        "app/(main)/dashboard/ecommerce/page": {
+          "moduleId": 106123,
+          "async": false
+        },
+        "app/(main)/dashboard/file-manager/page": {
+          "moduleId": 656563,
+          "async": false
+        },
+        "app/(main)/dashboard/finance/page": {
+          "moduleId": 919363,
+          "async": false
+        },
+        "app/(main)/dashboard/hr/page": {
+          "moduleId": 688642,
+          "async": false
+        },
+        "app/(main)/dashboard/infrastructure/page": {
+          "moduleId": 51303,
+          "async": false
+        },
+        "app/(main)/dashboard/invoice/page": {
+          "moduleId": 915270,
+          "async": false
+        },
+        "app/(main)/dashboard/kanban/page": {
+          "moduleId": 191763,
+          "async": false
+        },
+        "app/(main)/dashboard/logistics/page": {
+          "moduleId": 411065,
+          "async": false
+        },
+        "app/(main)/dashboard/mail/page": {
+          "moduleId": 65543,
+          "async": false
+        },
+        "app/(main)/dashboard/memory/page": {
+          "moduleId": 239158,
+          "async": false
+        },
+        "app/(main)/dashboard/overview/page": {
+          "moduleId": 199713,
+          "async": false
+        },
+        "app/(main)/dashboard/page": {
+          "moduleId": 407247,
+          "async": false
+        },
+        "app/(main)/dashboard/patient-monitoring/page": {
+          "moduleId": 482355,
+          "async": false
+        },
+        "app/(main)/dashboard/productivity/page": {
+          "moduleId": 871446,
+          "async": false
+        },
+        "app/(main)/dashboard/products/page": {
+          "moduleId": 36480,
+          "async": false
+        },
+        "app/(main)/dashboard/profile/page": {
+          "moduleId": 520960,
+          "async": false
+        },
+        "app/(main)/dashboard/review/page": {
+          "moduleId": 769417,
+          "async": false
+        },
+        "app/(main)/dashboard/roles/page": {
+          "moduleId": 118161,
+          "async": false
+        },
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": 206757,
+          "async": false
+        },
+        "app/(main)/dashboard/sponsors/page": {
+          "moduleId": 632637,
+          "async": false
+        },
+        "app/(main)/dashboard/tasks/page": {
+          "moduleId": 621979,
+          "async": false
+        },
+        "app/(main)/dashboard/users/page": {
+          "moduleId": 589410,
+          "async": false
+        },
+        "app/(main)/mail/page": {
+          "moduleId": 465218,
+          "async": false
+        }
+      },
+      "filename": "src/server/server-actions.ts",
+      "exportedName": "getValueFromCookie"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "fK/c80ygMRVILHg5FZ+IP/d5cc08mD49ygfU/LXbT98="
+}

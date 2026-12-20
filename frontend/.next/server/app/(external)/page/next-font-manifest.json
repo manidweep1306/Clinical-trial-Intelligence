@@ -1,0 +1,32 @@
+{
+  "pages": {},
+  "app": {
+    "[project]/src/app/(external)/page": [
+      "static/media/5f7025a340c0f0da-s.p.27fa3ydrbgk29.woff2",
+      "static/media/7226b177135961b4-s.p.3mjzw95c0-_52.woff2",
+      "static/media/c5f006ccf96c15fe-s.p.0a0h245ktd4x0.woff2",
+      "static/media/605ce01b664af129-s.p.0wgildi0cnwt9.woff2",
+      "static/media/c0680f1bdb3a2e90-s.p.1gsd1jahc5dg_.woff2",
+      "static/media/07a39a8a4660cc7c-s.p.0r6juujl39pe6.woff2",
+      "static/media/660acf689794c992-s.p.2_mbdogr7ni8i.woff2",
+      "static/media/0069d14c43d1997c-s.p.380f-mwhk0aej.woff2",
+      "static/media/cb4b92673aedbbad-s.p.0-95eo-012xnf.woff2",
+      "static/media/4f87460e5ea55fa0-s.p.1q3-y3vmyf3p6.woff2",
+      "static/media/9d473eb2c81ea1b1-s.p.33u8lzvd44aqk.woff2",
+      "static/media/53897e768d329f66-s.p.3t6q91iet4nsy.woff2",
+      "static/media/07443b4b6e5fb8d0-s.p.11bvk_b9f2jcg.woff2",
+      "static/media/bee234b53fd89b52-s.p.05uz1l1tir_-_.woff2",
+      "static/media/598176322f0e7612-s.p.1d6sb5kuiz5lw.woff2",
+      "static/media/c3d9c74ef0d9c07b-s.p.23aeddxv5enbo.woff2",
+      "static/media/9d036f80216c14ee-s.p.3u4lli0-axodc.woff2",
+      "static/media/GeistPixel_Square.p.2hsizu-z_gncm.woff2",
+      "static/media/GeistPixel_Grid.p.2ss63b6eqyzy4.woff2",
+      "static/media/GeistPixel_Circle.p.0rqe0db4f0cia.woff2",
+      "static/media/GeistPixel_Triangle.p.04xw1z5oncddb.woff2",
+      "static/media/GeistPixel_Line.p.1gvmpev-r-ty_.woff2",
+      "static/media/GeistSerifVF-s.p.1d65i84q932xo.woff2"
+    ]
+  },
+  "appUsingSizeAdjust": true,
+  "pagesUsingSizeAdjust": false
+}

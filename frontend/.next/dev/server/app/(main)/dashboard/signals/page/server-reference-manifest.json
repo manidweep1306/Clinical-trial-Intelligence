@@ -1,0 +1,35 @@
+{
+  "node": {
+    "706d229b36e1ee698cdd768b056e105b416a335a60": {
+      "workers": {
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/signals/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "exportedName": "setValueToCookie",
+      "filename": "src/server/server-actions.ts"
+    },
+    "400eede463c7e3a97174f7a11bf27a5fb2cb580141": {
+      "workers": {
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/signals/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "exportedName": "getPreference",
+      "filename": "src/server/server-actions.ts"
+    },
+    "404ff70f38aa4eccf3d0584dc9ebb5fd517b716215": {
+      "workers": {
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/signals/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "exportedName": "getValueFromCookie",
+      "filename": "src/server/server-actions.ts"
+    }
+  },
+  "edge": {}
+}

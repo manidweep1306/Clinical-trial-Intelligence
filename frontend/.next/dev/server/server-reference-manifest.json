@@ -1,0 +1,72 @@
+{
+  "node": {
+    "706d229b36e1ee698cdd768b056e105b416a335a60": {
+      "workers": {
+        "app/(main)/dashboard/audit/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/audit/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/overview/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/overview/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/review/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/review/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/signals/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "filename": "src/server/server-actions.ts",
+      "exportedName": "setValueToCookie"
+    },
+    "400eede463c7e3a97174f7a11bf27a5fb2cb580141": {
+      "workers": {
+        "app/(main)/dashboard/audit/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/audit/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/overview/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/overview/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/review/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/review/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/signals/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "filename": "src/server/server-actions.ts",
+      "exportedName": "getPreference"
+    },
+    "404ff70f38aa4eccf3d0584dc9ebb5fd517b716215": {
+      "workers": {
+        "app/(main)/dashboard/audit/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/audit/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/overview/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/overview/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/review/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/review/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        },
+        "app/(main)/dashboard/signals/page": {
+          "moduleId": "[project]/.next-internal/server/app/(main)/dashboard/signals/page/actions.mjs { ACTIONS_MODULE0 => \"[project]/src/server/server-actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false
+        }
+      },
+      "filename": "src/server/server-actions.ts",
+      "exportedName": "getValueFromCookie"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "veUWpZqifw7bnm3DqhThCcCDHaTfAk64Y/Mw7EwdA7M="
+}

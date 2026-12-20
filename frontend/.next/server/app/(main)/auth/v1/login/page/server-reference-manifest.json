@@ -1,0 +1,15 @@
+{
+  "node": {
+    "709bf69d422f744eb5b939701b731a2a8aa834f91e": {
+      "workers": {
+        "app/(main)/auth/v1/login/page": {
+          "moduleId": 955635,
+          "async": false
+        }
+      },
+      "exportedName": "setValueToCookie",
+      "filename": "src/server/server-actions.ts"
+    }
+  },
+  "edge": {}
+}

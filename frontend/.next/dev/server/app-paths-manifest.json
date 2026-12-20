@@ -1,0 +1,7 @@
+{
+  "/(main)/dashboard/audit/page": "app/(main)/dashboard/audit/page.js",
+  "/(main)/dashboard/overview/page": "app/(main)/dashboard/overview/page.js",
+  "/(main)/dashboard/review/page": "app/(main)/dashboard/review/page.js",
+  "/(main)/dashboard/signals/page": "app/(main)/dashboard/signals/page.js",
+  "/icon/[__metadata_id__]/route": "app/icon/[__metadata_id__]/route.js"
+}
