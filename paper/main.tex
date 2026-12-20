@@ -1,0 +1,459 @@
+%=====================================================================
+% MOSAIC+ — IEEE conference-style paper (IEEEtran, journal option).
+% Overleaf-ready: upload this file, references.bib, fig_latency_calls.png
+% and fig_cost_f1.png in one project. Compile with pdfLaTeX + BibTeX.
+%
+% Numbers come only from the repository files named in each table caption.
+% Every unverified item is marked [TODO: verify].
+%=====================================================================
+\documentclass[journal,10pt]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{cite}
+
+\graphicspath{{./}}
+
+\hyphenation{neuro-sym-bol-ic MOSAIC Supa-base Clin-i-cal-Trials}
+
+\begin{document}
+
+\title{MOSAIC+: A Neuro-Symbolic Multi-Agent System for \\
+Cross-Jurisdiction Clinical Trial Reporting Compliance}
+
+\author{Manidweep~[TODO: verify surname / affiliation]%
+\thanks{MOSAIC+ source, benchmark outputs and verification scripts are in the
+repository described in Section~\ref{sec:repro}.}%
+\thanks{[TODO: verify funding, affiliation and contact details.]}}
+
+\markboth{IEEE Transactions on [TODO: verify venue], Vol.~[TODO: verify], 2026}%
+{[TODO: verify short title]}
+
+\maketitle
+
+\begin{abstract}
+About one third of completed clinical trials never post their results
+[see Table~\ref{tab:related} and Section~\ref{sec:intro}; citation
+[TODO: verify]]. We present MOSAIC+, a multi-agent system that finds
+reporting-integrity signals in clinical trial registries. Six specialist
+agents work in parallel. Three of them run deterministic arithmetic and SQL
+rules with \emph{zero} LLM calls, and three use a large language model. A
+supervisor agent writes a short compliance brief, and a human-in-the-loop gate
+holds low-confidence signals for review. On a four-arm ablation over five
+audit queries, the neuro-symbolic arm needed $2.60 \pm 1.96$ cloud calls and
+$9.49 \pm 5.26$~s per run, against $44.40 \pm 4.03$ calls and
+$98.32 \pm 9.10$~s for the all-cloud baseline. The estimated cost fell from
+about one cent per run to 0.0034~USD per run on the paid list price. On a
+50-study gold set the symbolic detector reached $F_1 = 0.98$ with precision
+1.00 and recall 0.97. An independent recomputation over a 169-study corpus
+matched the live rule exactly: 71 US FDAAA~801 flags and 83 India NDCTR~2019
+flags, with 0 false positives and 0 false negatives in both jurisdictions.
+The LLM arm of the gold-set study could not be measured because the free-tier
+quota was exhausted, so we report it as missing, not as a result.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Clinical trial transparency, neuro-symbolic reasoning, multi-agent systems,
+regulatory compliance, FDAAA 801, NDCTR 2019, human-in-the-loop.
+\end{IEEEkeywords}
+
+%---------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+Clinical trial registries hold hundreds of thousands of records. The law in
+several jurisdictions requires a sponsor to post results within a fixed window
+after the study ends: 365 days under the US FDAAA~801 rule (42~CFR~11.44), and
+180 days under the India NDCTR~2019 rule. Many studies miss the window, and no
+single reviewer can scan the whole registry by hand.
+
+An LLM-only agent is a poor fit for this task. Deadline arithmetic is exact,
+and a model that guesses a date can invent a finding that does not exist. It
+is also costly: a run of six cloud agents needs tens of model calls, and each
+query repeats them.
+
+MOSAIC+ answers this with a split architecture. Where the check reduces to
+arithmetic or a SQL lookup, a deterministic rule runs and makes no model call.
+Where the check needs judgement over free text (outcome switching, safety
+narrative, sponsor credibility) a model runs. A supervisor brief summarises
+the run, and a human-in-the-loop gate stores each reviewer decision in
+procedural memory.
+
+Our contributions are:
+\begin{itemize}
+  \item A six-agent pipeline in which three agents are replaced by a
+  deterministic symbolic compliance layer with 0 LLM calls, under a single
+  switch (\texttt{USE\_NEURO\_SYMBOLIC}).
+  \item One rule engine with two statutory configurations (US FDAAA~801 and
+  India NDCTR~2019), each carrying its own citation string into the evidence.
+  \item A four-arm ablation that measures cloud calls, tokens, latency, cost
+  and signal count on the same five audit queries.
+  \item An independent recomputation of every flag over a 169-study corpus
+  that returns an exact match with the live rule.
+\end{itemize}
+
+Section~\ref{sec:related} relates the work to prior systems,
+Section~\ref{sec:system} describes the architecture,
+Section~\ref{sec:setup} gives the experimental setup,
+Section~\ref{sec:results} reports results, and
+Section~\ref{sec:threats} lists the threats to validity.
+
+%---------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+Table~\ref{tab:related} compares MOSAIC+ with four recent systems. The
+metadata of those works is not stored in the repository, so their comparison
+cells are marked for verification.
+
+\begin{table*}[t]
+\centering
+\caption{Related work comparison. MOSAIC+ rows use the numbers measured in
+this repository. Every cell for another system is \texttt{[TODO: verify]}
+because the paper details are not stored in the repository.}
+\label{tab:related}
+\begin{tabular}{@{}p{1.55cm}p{1.9cm}p{2.5cm}cc p{3.4cm}@{}}
+\toprule
+Work & Setting & Method & Multi-agent & Jurisdiction-aware & Reported evaluation \\
+\midrule
+Agarwal et al.~\cite{agarwal2025inclusive} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
+Huang et al.~\cite{huang2025adam1} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
+Ogdu et al.~\cite{ogdu2025adaptive} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
+Koltcov et al.~\cite{koltcov2026medotor} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
+\midrule
+MOSAIC+ (this work) & clinical trial registries, 169 studies & neuro-symbolic, 3 rule agents + 3 LLM agents & yes, 6 + supervisor & yes, FDAAA 801 and NDCTR 2019 & 4-arm ablation, 50-study gold set, independent 169-study recomputation \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The closest family is the medical retrieval and agent line of work
+\cite{koltcov2026medotor, huang2025adam1}. Our difference is not the model but
+the split: the checks that are exact are removed from the model entirely. Prior
+work on adaptive or inclusive retrieval and generation
+\cite{ogdu2025adaptive, agarwal2025inclusive} addresses what evidence to read;
+we address which agent should be allowed to decide at all.
+
+%---------------------------------------------------------------------
+\section{System Architecture}
+\label{sec:system}
+
+\subsection{Agents and Routing}
+
+Six specialist agents run in parallel: missing results, broken promises
+(outcome switching), sponsor track record, pattern finder, side effects, and
+timeline delay. A supervisor agent merges the signals and writes a brief.
+Routing is cost-aware and decided at import time from two flags:
+
+\begin{itemize}
+  \item \texttt{USE\_LOCAL\_WORKERS}: the track-record agent runs on a local
+  Ollama model (\texttt{qwen3.5:4b}, 8192-token context, 400 predicted tokens,
+  CPU inference on the demo machine) instead of Gemini.
+  \item \texttt{USE\_NEURO\_SYMBOLIC}: missing results, timeline delay and
+  sponsor track record leave the LLM tier and run as deterministic rules
+  (\texttt{agents/symbolic\_rules.py}).
+\end{itemize}
+
+\subsection{The Four Arms}
+
+The ablation holds the query set fixed and changes only the routing:
+\emph{baseline} (all six agents and the supervisor on \texttt{gemini-2.5-flash}),
+\emph{mosaic} (hybrid: local model for track record, Gemini for the rest),
+\emph{symbolic\_only} (the three rules only, no supervisor and no brief), and
+\emph{neuro\_symbolic} (rules for three agents, Gemini for the other three and
+the supervisor).
+
+\subsection{Symbolic Compliance Layer}
+
+Each rule is a parameterised SQL query plus pure Python logic. The missing
+results rule reads \texttt{status}, \texttt{completion\_date} and
+\texttt{results\_posted}, computes \texttt{days\_overdue}, and emits a signal
+with the jurisdiction, the window and the citation in its evidence. Because the
+round-trip to the hosted database dominates the cost of a rule, the symbolic
+tier is cheap in tokens but not free in wall-clock time: the measured mean
+\texttt{db\_rtt\_ms} is 2963.2~ms, while the pure rule logic takes 0.5~ms on
+average.
+
+\subsection{Human-in-the-Loop Memory}
+
+Signals below a confidence floor go to a review queue. An approval, rejection
+or edit writes a procedural-memory record for the agent, so the same agent
+reasons differently on the next run, and an episodic record stores the run
+itself.
+
+%---------------------------------------------------------------------
+\section{Dual-Jurisdiction Compliance}
+\label{sec:jurisdiction}
+
+Table~\ref{tab:jurisdiction} gives the two configurations. The status rule and
+the gate differ on purpose. India includes TERMINATED studies and flags from
+the first day past the 180-day deadline (\texttt{days\_overdue} $\geq 0$). The
+US rule exempts TERMINATED studies and flags only when the study is more than
+365 days past the deadline (\texttt{days\_overdue} $> 365$).
+
+\begin{table}[t]
+\centering
+\caption{Jurisdiction configuration of the symbolic rules. Source:
+\texttt{docs/prediction\_verification.md}.}
+\label{tab:jurisdiction}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Jurisdiction & Window & Flag when \\
+\midrule
+US\_FDAAA\_801 & 365 days & \texttt{days\_overdue} $> 365$ \\
+IN\_NDCTR\_2019 & 180 days & \texttt{days\_overdue} $\geq 0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The US signals cite 42~CFR~11.44. The India signals cite NDCTR~2019
+(Rule~35 and the Third Schedule, with the ICMR CTRI disclosure policy).
+
+%---------------------------------------------------------------------
+\section{Experimental Setup}
+\label{sec:setup}
+
+\textbf{Corpus.} A 169-study corpus in Supabase PostgreSQL with pgvector, read
+on 2026-12-19 and verified on 2026-12-20.
+
+\textbf{Models.} Cloud reasoning: \texttt{gemini-2.5-flash}, a moving alias,
+temperature 0.1. Local reasoning: \texttt{qwen3.5:4b} on Ollama, CPU only.
+Embeddings: \texttt{gemini-embedding-2-preview}.
+
+\textbf{Software.} Python 3.14.2, \texttt{langchain-google-genai} 4.6.0,
+\texttt{google-genai} 3.11.1, Next.js 16.5.3 for the dashboard.
+
+\textbf{Hardware.} Intel64 Family~6 Model~186, 12 logical processors. Local
+inference is CPU only because the CUDA PTX JIT fails for the local model on
+this machine. RAM is \texttt{[TODO: verify]}.
+
+\textbf{Benchmark protocol.} Five audit queries run through the real pipeline:
+missing results, timeline delay, sponsor track record, broken promises, and
+safety signals. Each LLM arm runs in its own child process. Max studies per
+agent is 2. The symbolic arms use 3 repeats per query; baseline and mosaic use
+1 repeat, because one baseline query costs about 44 cloud calls and one mosaic
+query needed 389.61~s. Their variance is therefore not estimated.
+
+\textbf{Cost model.} Gemini 2.5 Flash list price of 0.30~USD per 1M input
+tokens and 2.50~USD per 1M output tokens, applied to the token counts reported
+by the LangChain response metadata. Local tokens are priced at zero. The live
+system runs on free tiers, so the real spend is zero.
+
+\textbf{Gold set.} 50 studies with 30 positives, labelled from the raw
+ClinicalTrials.gov fields. A positive means COMPLETED, no posted results, and
+more than 365 days since the primary completion date. The LLM subset holds 12
+studies with 6 positives, to stay inside the free-tier quota.
+
+%---------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\subsection{Four-Arm Ablation}
+
+Table~\ref{tab:ablation} reports the four arms. The neuro-symbolic arm used
+2.60 cloud calls per run against 44.40 for the baseline, a reduction of about
+94\%, and cut latency from 98.32~s to 9.49~s, about one order of magnitude.
+The symbolic-only arm is the floor: 3.15~s, 3 rules and 0 model calls. Its
+latency is nearly all database round-trip.
+
+\begin{table}[t]
+\centering
+\caption{Four-arm ablation, mean $\pm$ std over five queries. Source:
+\texttt{eval/benchmark\_summary.md}. Baseline token and USD cells are 0
+because those rows predate token accounting; their refresh run timed out.}
+\label{tab:ablation}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Arm & Runs & Cloud & Symbolic & Latency & USD & Signals \\
+ & & calls & calls & (s) & & \\
+\midrule
+baseline & 5 & $44.40\!\pm\!4.03$ & $0.00\!\pm\!0.00$ & $98.32\!\pm\!9.10$ & $0.0000$ & $4.20\!\pm\!1.17$ \\
+mosaic & 5 & $6.80\!\pm\!3.37$ & $0.00\!\pm\!0.00$ & $93.77\!\pm\!148.01$ & $0.0104\!\pm\!0.0057$ & $1.40\!\pm\!1.20$ \\
+symbolic\_only & 15 & $0.00\!\pm\!0.00$ & $3.00\!\pm\!0.00$ & $3.15\!\pm\!0.07$ & $0.0000$ & $5.20\!\pm\!0.98$ \\
+neuro\_symbolic & 15 & $2.60\!\pm\!1.96$ & $1.00\!\pm\!0.89$ & $9.49\!\pm\!5.26$ & $0.0034\!\pm\!0.0017$ & $2.00\!\pm\!1.79$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fig.~\ref{fig:latency} shows latency and cloud calls side by side. The latency
+panel uses a log scale, because the arms span 3~s to 100~s. The mosaic arm
+carries a large spread (std 148.01~s) from a single 389.61~s query on the local
+model, so its mean latency is close to the baseline and its variance is not.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_latency_calls.png}
+\caption{Latency (a) and cloud LLM calls (b) per arm, mean $\pm$ std. Data:
+\texttt{eval/benchmark\_summary.md}.}
+\label{fig:latency}
+\end{figure*}
+
+\subsection{Gold-Set Evaluation}
+
+Table~\ref{tab:gold} gives the gold-set result. The symbolic detector reached
+$F_1 = 0.98$ on all 50 studies (TP 29, FP 0, FN 1, TN 20). On the 12-study
+subset that the LLM arm would have used, its $F_1$ is 0.91. The single false
+negative is NCT01150487, which was 369 days past completion when labelled; the
+rule fires only at 365 days past the deadline. This is a confidence-floor gap,
+left unchanged so the benchmark numbers stay comparable.
+
+\begin{table}[t]
+\centering
+\caption{50-study gold-set evaluation (30 positives). Source:
+\texttt{eval/gold\_eval\_results.md}. Dashes mean not measured.}
+\label{tab:gold}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Detector & $n$ & TP & FP & FN & Prec. & Rec. & $F_1$ \\
+\midrule
+symbolic\_only & 50 & 29 & 0 & 1 & 1.00 & 0.97 & 0.98 \\
+symbolic\_only & 12 & 5 & 0 & 1 & 1.00 & 0.83 & 0.91 \\
+neuro\_symbolic & 50 & 29 & 0 & 1 & 1.00 & 0.97 & 0.98 \\
+llm (Gemini) & 12 & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The LLM arm is not a zero. Gemini returned HTTP~429 RESOURCE\_EXHAUSTED on the
+free-tier daily quota, so the arm made no successful call. We report it as not
+measured, and a paid key or a later run is needed to fill it.
+
+The \texttt{neuro\_symbolic} row uses the same \texttt{missing\_results\_rule} as
+\texttt{symbolic\_only}. Its predictions are identical by construction, not by
+a second measurement.
+
+Fig.~\ref{fig:cost} puts cost per query next to gold-set $F_1$. Only the two
+arms with a measured gold-set score appear on the right.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_cost_f1.png}
+\caption{Estimated cost per query (a) and gold-set $F_1$ (b). Data:
+\texttt{eval/benchmark\_summary.md} and \texttt{eval/gold\_eval\_results.md}.
+The baseline and mosaic gold-set scores were not measured.}
+\label{fig:cost}
+\end{figure*}
+
+\subsection{Cross-Jurisdiction Verification}
+
+Table~\ref{tab:verify} reports an independent recomputation. The script
+\texttt{eval/verify\_predictions.py} opens its own Supabase connection, reads
+only the raw fields, and recomputes every expected flag. It then compares the
+result with the live rule on the flagged NCT ID set, \texttt{days\_overdue},
+the jurisdiction field and the citation string. Both jurisdictions match
+exactly, with \texttt{max\_studies} raised to 100000 so that output caps cannot
+hide a row.
+
+\begin{table}[t]
+\centering
+\caption{169-study cross-jurisdiction verification, run 2026-12-20. Source:
+\texttt{docs/prediction\_verification.md}.}
+\label{tab:verify}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Jurisdiction & Indep. & Rule & TP & FP & FN & Result \\
+\midrule
+US\_FDAAA\_801 & 71 & 71 & 71 & 0 & 0 & PASS \\
+IN\_NDCTR\_2019 & 83 & 83 & 83 & 0 & 0 & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Zero-Signal Failure Analysis}
+
+Two queries returned zero signals from the LLM arms. We traced both. For Q4
+(broken promises) the sampled study NCT03340038 has no protocol amendment and an
+unchanged primary outcome of ``Length of Stay'', so no switch can be shown; this
+is a true negative. For Q5 (safety) the sampled study NCT05517538 has no
+indexed publication, so there is no paper side to compare; this is a weak true
+negative, a ``no evidence available'' case rather than proof of compliance.
+Neither query routes to a symbolic-tier agent, so these zeros come from the LLM
+agents, not from the rule layer.
+
+\subsection{Deployed System}
+
+The system runs at zero cost on three free tiers: Render for the FastAPI
+backend, Vercel for the Next.js dashboard, and Supabase for PostgreSQL with
+pgvector. An end-to-end browser check with Playwright at 1440$\times$900 covered
+six dashboard routes, both jurisdictions, the JSON download and the PDF dossier
+export, with 0 console errors, 0 CORS errors and 0 failed requests. Because the
+backend sleeps after 15 minutes of inactivity, the first request can need about
+30--50~s.
+
+%---------------------------------------------------------------------
+\section{Threats to Validity}
+\label{sec:threats}
+
+\begin{enumerate}
+  \item \textbf{Small samples.} The benchmark covers 5 queries, the failure
+  analysis 2 studies, and the gold set 50 of 169 studies. The results show
+  direction, not population rates.
+  \item \textbf{Circular gold labels.} The labels are derived from the same
+  three fields the rule reads, so a near-perfect symbolic score measures
+  rule-specification agreement, not ground truth about the world.
+  \item \textbf{Derived fields.} The corpus has no results-posting date and no
+  \texttt{has\_results} column. A posted result is treated as on time, and an
+  unposted result is measured against today, which can overstate a delay for an
+  old study but never understate it.
+  \item \textbf{Partial dates.} A completion date such as 2024-03 is read as
+  the first day of that month, which can shift a label by up to 364 days near
+  the 365-day boundary.
+  \item \textbf{Unequal repeats.} Baseline and mosaic use one repeat per query,
+  so their standard deviation is not estimated.
+  \item \textbf{Quota exhaustion.} The Gemini free tier hit its daily limit.
+  The LLM gold-set arm is not measured, and the baseline rows carry no token
+  counts.
+  \item \textbf{Model drift.} The model name is a moving alias and the
+  temperature is 0.1, so repeated LLM runs can differ.
+  \item \textbf{Single snapshot.} All numbers come from one 169-study corpus
+  read on 2026-12-19; registry updates change the labels over time.
+  \item \textbf{Statistics.} No significance test is reported. Any claim of
+  significance needs \texttt{[TODO: verify]}.
+\end{enumerate}
+
+%---------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+MOSAIC+ moves the exact checks out of the language model and keeps the model
+for judgement. On the same five queries this dropped cloud calls by about 94\%
+and latency by about one order of magnitude, at an estimated 0.0034~USD per
+run, while the symbolic detector held $F_1 = 0.98$ on a 50-study gold set. An
+independent recomputation over 169 studies matched the live rule exactly in
+both jurisdictions. The next steps are a measured LLM gold-set arm and a larger
+corpus. [TODO: verify any further claim.]
+
+%---------------------------------------------------------------------
+\section*{Acknowledgment}
+
+The author thanks [TODO: verify names and institutions].
+
+\textbf{AI-use disclosure.} Generative AI tools were used in this work. The
+system itself calls Gemini 2.5 Flash at run time for the neural tier, and a
+local \texttt{qwen3.5:4b} model for the local tier. AI assistants were also
+used to help write code, documentation and parts of this manuscript. All
+reported numbers come from the scripts and result files in the repository, not
+from a model. The author reviewed the text and the results and takes
+responsibility for them.
+
+%---------------------------------------------------------------------
+\section*{Reproducibility}
+\label{sec:repro}
+
+The repository holds the benchmark (\texttt{eval/benchmark.py}), the gold-set
+run (\texttt{eval/gold\_eval.py}), the independent check
+(\texttt{eval/verify\_predictions.py}) and the figure script
+(\texttt{paper/plot\_results.py}). The results in
+Tables~\ref{tab:ablation}--\ref{tab:verify} come from the CSV and Markdown
+files those scripts write.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
