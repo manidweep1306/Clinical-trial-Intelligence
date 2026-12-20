@@ -1,0 +1,51 @@
+nct_id,status,completion_date,results_posted,days_since_completion,expected_overdue_violation,label_rationale
+NCT00094393,COMPLETED,2018-05-22,false,3133,1,"Completed 2018-05-22, no results posted after 3133 days; deadline was completion + 365 days."
+NCT00114452,COMPLETED,2006-10-04,false,7381,1,"Completed 2006-10-04, no results posted after 7381 days; deadline was completion + 365 days."
+NCT00117299,COMPLETED,2007-09,false,7049,1,"Completed 2007-09, no results posted after 7049 days; deadline was completion + 365 days."
+NCT00332709,COMPLETED,2010-08,true,5984,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT00391209,COMPLETED,2008-05,false,6806,1,"Completed 2008-05, no results posted after 6806 days; deadline was completion + 365 days."
+NCT00699998,COMPLETED,2012-04,true,5375,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT01068509,COMPLETED,2013-08,true,4888,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT01150487,COMPLETED,2025-12-15,false,369,1,"Completed 2025-12-15, no results posted after 369 days; deadline was completion + 365 days."
+NCT01199393,COMPLETED,2014-12,false,4401,1,"Completed 2014-12, no results posted after 4401 days; deadline was completion + 365 days."
+NCT01200199,COMPLETED,2011-08,false,5619,1,"Completed 2011-08, no results posted after 5619 days; deadline was completion + 365 days."
+NCT01331421,COMPLETED,2004-07,false,8206,1,"Completed 2004-07, no results posted after 8206 days; deadline was completion + 365 days."
+NCT01439347,TERMINATED,2015-11,true,4066,0,"TERMINATED trial: FDAAA 801 does not require results for this status, so the missing-results check is not a violation."
+NCT01516593,COMPLETED,2013-04,false,5010,1,"Completed 2013-04, no results posted after 5010 days; deadline was completion + 365 days."
+NCT01579721,COMPLETED,2012-10,false,5192,1,"Completed 2012-10, no results posted after 5192 days; deadline was completion + 365 days."
+NCT01636349,COMPLETED,2012-12,false,5131,1,"Completed 2012-12, no results posted after 5131 days; deadline was completion + 365 days."
+NCT01936571,COMPLETED,2014-02,false,4704,1,"Completed 2014-02, no results posted after 4704 days; deadline was completion + 365 days."
+NCT01937598,COMPLETED,2014-04,true,4645,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT02070393,TERMINATED,2015-02,false,4339,0,"TERMINATED trial: FDAAA 801 does not require results for this status, so the missing-results check is not a violation."
+NCT02136147,COMPLETED,2021-07,false,1997,1,"Completed 2021-07, no results posted after 1997 days; deadline was completion + 365 days."
+NCT02186847,COMPLETED,2019-04-16,true,2804,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT02231684,COMPLETED,2015-01,false,4370,1,"Completed 2015-01, no results posted after 4370 days; deadline was completion + 365 days."
+NCT02492763,TERMINATED,2017-04-18,true,3532,0,"TERMINATED trial: FDAAA 801 does not require results for this status, so the missing-results check is not a violation."
+NCT02506387,COMPLETED,2023-01,false,1448,1,"Completed 2023-01, no results posted after 1448 days; deadline was completion + 365 days."
+NCT02586233,COMPLETED,2019-08-13,true,2685,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT02774616,COMPLETED,2017-12,true,3305,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT02908087,COMPLETED,2021-05,false,2058,1,"Completed 2021-05, no results posted after 2058 days; deadline was completion + 365 days."
+NCT03133793,COMPLETED,2021-03-12,true,2108,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT03188484,COMPLETED,2017-04,false,3549,1,"Completed 2017-04, no results posted after 3549 days; deadline was completion + 365 days."
+NCT03340038,COMPLETED,2019-02-11,false,2868,1,"Completed 2019-02-11, no results posted after 2868 days; deadline was completion + 365 days."
+NCT03349944,COMPLETED,2018-12-21,false,2920,1,"Completed 2018-12-21, no results posted after 2920 days; deadline was completion + 365 days."
+NCT03388749,COMPLETED,2022-02-08,false,1775,1,"Completed 2022-02-08, no results posted after 1775 days; deadline was completion + 365 days."
+NCT03433963,COMPLETED,2019-07-04,false,2725,1,"Completed 2019-07-04, no results posted after 2725 days; deadline was completion + 365 days."
+NCT03436732,TERMINATED,2019-04-30,true,2790,0,"TERMINATED trial: FDAAA 801 does not require results for this status, so the missing-results check is not a violation."
+NCT03753087,COMPLETED,2021-12-16,false,1829,1,"Completed 2021-12-16, no results posted after 1829 days; deadline was completion + 365 days."
+NCT03847116,COMPLETED,2019-01-01,false,2909,1,"Completed 2019-01-01, no results posted after 2909 days; deadline was completion + 365 days."
+NCT03917784,UNKNOWN,2019-11-30,false,2576,0,"Status UNKNOWN: the FDAAA 801 365-day clock applies to COMPLETED trials, so no violation can be due yet."
+NCT04283149,COMPLETED,2021-04-05,true,2084,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT04306484,COMPLETED,2020-12-31,false,2179,1,"Completed 2020-12-31, no results posted after 2179 days; deadline was completion + 365 days."
+NCT04451044,ACTIVE_NOT_RECRUITING,2027-12,false,-347,0,"Status ACTIVE_NOT_RECRUITING: the FDAAA 801 365-day clock applies to COMPLETED trials, so no violation can be due yet."
+NCT04839133,COMPLETED,2021-07-30,false,1968,1,"Completed 2021-07-30, no results posted after 1968 days; deadline was completion + 365 days."
+NCT04867785,COMPLETED,2022-07-08,true,1625,0,Results reported as posted (results_posted=true); the 365-day reporting duty is met.
+NCT05136521,COMPLETED,2020-07-19,false,2344,1,"Completed 2020-07-19, no results posted after 2344 days; deadline was completion + 365 days."
+NCT05243433,COMPLETED,2023-04-05,false,1354,1,"Completed 2023-04-05, no results posted after 1354 days; deadline was completion + 365 days."
+NCT05517538,COMPLETED,2021-12-02,false,1843,1,"Completed 2021-12-02, no results posted after 1843 days; deadline was completion + 365 days."
+NCT05744687,RECRUITING,2026-05-31,false,202,0,"Status RECRUITING: the FDAAA 801 365-day clock applies to COMPLETED trials, so no violation can be due yet."
+NCT05807893,COMPLETED,2024-03-22,false,1002,1,"Completed 2024-03-22, no results posted after 1002 days; deadline was completion + 365 days."
+NCT06396793,COMPLETED,2024-05-15,false,948,1,"Completed 2024-05-15, no results posted after 948 days; deadline was completion + 365 days."
+NCT06405321,RECRUITING,2026-12-31,false,-12,0,"Status RECRUITING: the FDAAA 801 365-day clock applies to COMPLETED trials, so no violation can be due yet."
+NCT06891898,RECRUITING,2027-06,false,-164,0,"Status RECRUITING: the FDAAA 801 365-day clock applies to COMPLETED trials, so no violation can be due yet."
+NCT07705815,COMPLETED,2025-12-30,false,354,0,"Completed 2025-12-30, no results yet, but only 354 days have passed; still inside the 365-day window."

@@ -42,6 +42,10 @@ SYMBOLIC_TIER_AGENTS = {
     "track_record_agent",
 }
 
+# Gemini 2.5 Flash list price, paid tier, USD per 1M tokens (2025).
+GEMINI_INPUT_USD_PER_1M = 0.30
+GEMINI_OUTPUT_USD_PER_1M = 2.50
+
 # Mean cloud calls one specialist used in the all-cloud benchmark runs
 # (222 cloud calls / 30 specialist runs in eval/benchmark_results.csv).
 # Used to estimate what selective routing avoids for each skipped agent.
@@ -62,6 +66,8 @@ class _RunMetrics:
     cloud_calls: int = 0
     symbolic_calls: int = 0
     estimated_cloud_calls_saved: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 _run_metrics: ContextVar[_RunMetrics | None] = ContextVar(
@@ -183,6 +189,23 @@ def set_activated_agents(agent_names: list[str]) -> None:
         metrics.agents_activated = list(dict.fromkeys(agent_names))
 
 
+def _usage_tokens(response: Any) -> tuple[int, int]:
+    """Read input/output token counts from a LangChain response, if present."""
+    usage = getattr(response, "usage_metadata", None) or {}
+    if not isinstance(usage, dict):
+        return 0, 0
+    return int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
+
+
+def _estimated_usd(input_tokens: int, output_tokens: int) -> float:
+    """Convert token counts to USD with the published Gemini 2.5 Flash price."""
+    return round(
+        input_tokens / 1_000_000 * GEMINI_INPUT_USD_PER_1M
+        + output_tokens / 1_000_000 * GEMINI_OUTPUT_USD_PER_1M,
+        6,
+    )
+
+
 def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
     """Return routing counters, including savings from skipped agents."""
     metrics = _run_metrics.get() or _RunMetrics()
@@ -204,6 +227,11 @@ def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
         "local_calls": metrics.local_calls,
         "cloud_calls": metrics.cloud_calls,
         "symbolic_calls": metrics.symbolic_calls,
+        "input_tokens": metrics.input_tokens,
+        "output_tokens": metrics.output_tokens,
+        "estimated_usd": _estimated_usd(
+            metrics.input_tokens, metrics.output_tokens
+        ),
         "estimated_cloud_calls_saved": estimated_saved,
         "duration_sec": round(duration_sec, 2),
         "neuro_symbolic": settings.use_neuro_symbolic,
@@ -234,8 +262,12 @@ async def invoke_llm(agent_name: str, llm: Any, messages: Any, **kwargs: Any) ->
                     else:
                         metrics.cloud_calls += 1
                 response = await llm.ainvoke(messages, **kwargs)
-                if is_local and metrics is not None:
-                    metrics.estimated_cloud_calls_saved += 1
+                if metrics is not None:
+                    input_tokens, output_tokens = _usage_tokens(response)
+                    metrics.input_tokens += input_tokens
+                    metrics.output_tokens += output_tokens
+                    if is_local:
+                        metrics.estimated_cloud_calls_saved += 1
                 return response
         except Exception as error:
             if (

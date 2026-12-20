@@ -33,6 +33,7 @@
 ##############################################################################
 
 import asyncio
+import time
 from datetime import date
 
 import asyncpg
@@ -68,6 +69,37 @@ REPEAT_OFFENDER_MAX_CREDIBILITY = 0.6
 
 _pool: asyncpg.Pool | None = None
 _pool_lock = asyncio.Lock()
+
+# Per-call timing records. db_rtt_ms is the time inside the Supabase query
+# (connect + acquire + fetch); rule_eval_ms is the pure Python that turns
+# rows into signals. The benchmark reads these to separate network cost
+# from rule cost.
+_timings: list[dict] = []
+
+
+def reset_symbolic_timings() -> None:
+    """Clear the timing buffer before a measured run."""
+    _timings.clear()
+
+
+def take_symbolic_timings() -> list[dict]:
+    """Return a copy of the timing records collected so far."""
+    return list(_timings)
+
+
+def record_timing(rule_name: str, db_ms: float, eval_ms: float) -> None:
+    """Log one measured rule call and keep it for the benchmark."""
+    entry = {
+        "rule": rule_name,
+        "db_rtt_ms": round(db_ms, 2),
+        "rule_eval_ms": round(eval_ms, 2),
+        "total_ms": round(db_ms + eval_ms, 2),
+    }
+    _timings.append(entry)
+    logger.info(
+        f"symbolic_timing | {rule_name} | db_rtt_ms={entry['db_rtt_ms']} "
+        f"rule_eval_ms={entry['rule_eval_ms']} total_ms={entry['total_ms']}"
+    )
 
 
 async def _get_pool() -> asyncpg.Pool:
@@ -191,6 +223,7 @@ async def missing_results_rule(
     TERMINATED studies are skipped on purpose: FDAAA 801 exempts them.
     """
     today = today or date.today()
+    started = time.perf_counter()
     pool = await _get_pool()
 
     query = f"""
@@ -208,8 +241,11 @@ async def missing_results_rule(
     params: list = [nct_ids or None, today, FDAAA_REPORTING_WINDOW_DAYS,
                     max_studies]
 
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(query, *params)
+    try:
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(query, *params)
+    finally:
+        db_ms = (time.perf_counter() - started) * 1000
 
     signals: list[dict] = []
     for row in rows:
@@ -236,6 +272,10 @@ async def missing_results_rule(
             confidence=confidence,
         ))
 
+    record_timing(
+        "missing_results_rule", db_ms,
+        (time.perf_counter() - started) * 1000 - db_ms,
+    )
     logger.info(
         f"symbolic_rule | missing_results_rule | rows={len(rows)} "
         f"signals={len(signals)}"
@@ -257,6 +297,7 @@ async def timeline_delay_rule(
     the 180-day silence threshold past the 365-day reporting deadline.
     """
     today = today or date.today()
+    started = time.perf_counter()
     pool = await _get_pool()
 
     query = f"""
@@ -276,8 +317,11 @@ async def timeline_delay_rule(
     params: list = [nct_ids or None, today, FDAAA_REPORTING_WINDOW_DAYS,
                     TIMELINE_SILENCE_THRESHOLD_DAYS, max_studies]
 
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(query, *params)
+    try:
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(query, *params)
+    finally:
+        db_ms = (time.perf_counter() - started) * 1000
 
     signals: list[dict] = []
     for row in rows:
@@ -306,6 +350,10 @@ async def timeline_delay_rule(
             confidence=confidence,
         ))
 
+    record_timing(
+        "timeline_delay_rule", db_ms,
+        (time.perf_counter() - started) * 1000 - db_ms,
+    )
     logger.info(
         f"symbolic_rule | timeline_delay_rule | rows={len(rows)} "
         f"signals={len(signals)}"
@@ -326,6 +374,7 @@ async def track_record_rule(
     and credibility below 0.60. Every number comes from SQL, not an LLM.
     """
     today = today or date.today()
+    started = time.perf_counter()
     pool = await _get_pool()
 
     query = f"""
@@ -346,8 +395,11 @@ async def track_record_rule(
                     HAVING COUNT(*) FILTER (WHERE NOT s.results_posted) >= $1::int
         ORDER BY missing_results DESC, s.sponsor ASC
     """
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(query, REPEAT_OFFENDER_MIN_MISSING, today)
+    try:
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(query, REPEAT_OFFENDER_MIN_MISSING, today)
+    finally:
+        db_ms = (time.perf_counter() - started) * 1000
 
     signals: list[dict] = []
     for row in rows:
@@ -393,6 +445,10 @@ async def track_record_rule(
 
     signals.sort(key=lambda item: item["confidence"], reverse=True)
     signals = signals[:max_studies]
+    record_timing(
+        "track_record_rule", db_ms,
+        (time.perf_counter() - started) * 1000 - db_ms,
+    )
     logger.info(
         f"symbolic_rule | track_record_rule | sponsors={len(rows)} "
         f"signals={len(signals)}"
