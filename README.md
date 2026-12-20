@@ -1,700 +1,278 @@
-# MOSAIC — Multi-Agent Clinical Trial Intelligence System
+# MOSAIC+ — Multi-Agent Clinical Trial Intelligence
 
-> A production-grade multi-agent AI system that detects research integrity
-> signals across clinical trials using 6 specialist agents running in parallel
-> on Google Cloud Platform.
+> A neuro-symbolic multi-agent system that finds research integrity signals
+> in clinical trials. Six specialist agents run in parallel, three of them on
+> deterministic rules with 0 LLM calls.
 
-[![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://python.org)
+[![Live Demo — Coming Soon](https://img.shields.io/badge/Live%20Demo-Coming%20Soon-lightgrey.svg)](#)
+[![API Docs — Coming Soon](https://img.shields.io/badge/API%20Docs-Coming%20Soon-lightgrey.svg)](#)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-green.svg)](https://fastapi.tiangolo.com)
-[![LangGraph](https://img.shields.io/badge/LangGraph-0.2.6-orange.svg)](https://langchain-ai.github.io/langgraph)
-[![GCP](<https://img.shields.io/badge/GCP-Cloud%20Run-blue.svg>)](https://cloud.google.com/run)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black.svg)](https://nextjs.org)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E.svg)](https://supabase.com)
+[![Hugging Face Spaces](https://img.shields.io/badge/Backend-Hugging%20Face%20Spaces-yellow.svg)](https://huggingface.co/spaces)
+[![Vercel](https://img.shields.io/badge/Frontend-Vercel-black.svg)](https://vercel.com)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
----
-
-## 📖 Table of Contents
-
-- [Project Description](#-project-description)
-- [Quick Start (Local Demo)](#-quick-start-local-demo)
-- [Demo](#-demo)
-- [Features](#-features)
-- [Tech Stack](#-tech-stack)
-- [Architecture](#-architecture)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Environment Variables](#-environment-variables)
-- [Usage](#-usage)
-- [API Documentation](#-api-documentation)
-- [Deployment](#-deployment)
-- [Troubleshooting](#-troubleshooting)
-- [Roadmap](#-roadmap)
-- [License](#-license)
-- [Contact](#-contact)
+<!-- Replace the "#" above with the live URLs when the deployments are up. -->
 
 ---
 
-## 📌 Project Description
+## Project Description
 
-MOSAIC (Multi-Agent Operating System for AI Cognition) is a production
-multi-agent AI system that ingests clinical trial data from ClinicalTrials.gov
-and PubMed, reasons across studies simultaneously, detects research integrity
-signals, and exposes a FastAPI REST layer — deployed on Google Cloud Run.
-
-**The problem it solves:**
 About 30% of completed clinical trials never publish their results. Outcome
-switching, timeline delays, and safety discrepancies are buried across
-400,000+ government records that no single human can read simultaneously.
-MOSAIC reads all of them at once and surfaces what humans miss.
+switching, silent delays and safety gaps stay buried across hundreds of
+thousands of registry records. MOSAIC+ reads those records at once and
+surfaces the studies that break reporting law.
 
-**What makes it different:**
+The system has three layers:
 
-- 6 specialist agents run **in parallel** — not sequentially
-- **Three types of memory** — episodic, procedural, semantic
-- **Learns from human feedback** — rejections update agent reasoning permanently
-- **Production deployed** on GCP for under $55/month
+- **Neural tier** — three specialist agents and the supervisor brief use
+  Gemini judgement.
+- **Symbolic tier** — three specialist agents run exact arithmetic and SQL
+  lookups in `agents/symbolic_rules.py` with **0 LLM calls**.
+- **Human-in-the-loop gate** — low-confidence signals go to a review queue.
+  A reviewer's decision is written to procedural memory, so the agents reason
+  differently in future runs.
 
 ---
 
-## ⚡ Quick Start (Local Demo)
+## Cloud Deployment Stack
 
-Run these two commands from `Clinical-trial-Intelligence-GCP`, in two terminals.
+The whole stack runs at ₹0 using free tiers.
 
-**Terminal 1 — API (FastAPI)**
+| Layer | Service | What it runs |
+|---|---|---|
+| Frontend | Vercel (Next.js 16) | Dashboard and Audit Console |
+| Backend | Hugging Face Spaces, Docker SDK | FastAPI + LangGraph API on port 7860 |
+| Database | Supabase (PostgreSQL + pgvector) | Studies, signals, review queue, memory |
+| Keep-alive | GitHub Actions | Pings Supabase every 3 days so the free project does not pause |
 
-```bash
-..\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
-```
+| Link | Status |
+|---|---|
+| Live Demo | Coming Soon |
+| API Docs | Coming Soon |
+| Repository | [Clinical-trial-Intelligence-GCP](.) |
 
-**Terminal 2 — Dashboard (Next.js)**
+The backend image is the root `Dockerfile`: `python:3.11-slim`, non-root user
+`user` (UID 1000), port 7860, entrypoint `api.main:app`. The build reads no
+secrets; set them in the Space settings or in Vercel.
 
-```bash
-cd frontend && npm run dev
-```
+---
 
-Then open <http://localhost:3000/dashboard/audit>.
+## Dual-Jurisdiction Compliance
 
-**Live demo query** (Audit Console, leave NCT IDs empty, max studies = 2):
+The Audit Console can run any analysis under one of two regulatory frameworks.
 
-> Find completed clinical trials with missing results that are overdue for reporting
+| Framework | Reporting window | TERMINATED studies | Citation |
+|---|---|---|---|
+| `US_FDAAA_801` | 365 days after primary completion | Exempt | 42 CFR 11.44 (FDAAA 801) |
+| `IN_NDCTR_2019` | 180 days after primary completion | Included | NDCTR 2019, Rule 35 and Third Schedule (CDSCO / ICMR-CTRI) |
 
-This query reliably returns signals in about 30 seconds. The review queue already
-holds 3 pending items for the live Approve/Reject demo.
+India flags a study from the first day past its 180-day deadline
+(`days_overdue >= 0`), which is the intended NDCTR 2019 behaviour. The US rule
+flags a study only when it is more than 365 days past the deadline.
 
-### Neuro-Symbolic Architecture
+---
 
-Three of the six specialist agents do exact arithmetic and SQL lookups, not
-judgement calls. When `USE_NEURO_SYMBOLIC=true`, those three run on a
-deterministic **Symbolic Compliance Layer** (`agents/symbolic_rules.py`) with
-**0 LLM calls**. The other three agents and the supervisor brief stay on cloud
-Gemini (the **Neural Tier**).
+## 1-Click Audit Dossier Export
 
-| Layer            | Agents                                                                 | Cost        |
-| ---------------- | ---------------------------------------------------------------------- | ----------- |
-| Symbolic tier    | `missing_results_agent`, `timeline_agent`, `track_record_agent`        | 0 LLM calls |
-| Neural tier      | `side_effect_agent`, `broken_promises_agent`, `pattern_finder_agent`, supervisor brief | Gemini |
+The Audit Console exports a finished run in two formats:
 
-The symbolic rules query Supabase directly (`statement_cache_size=0`):
+- **PDF** — a print-ready dossier with the jurisdiction, citation, signals,
+  evidence and the supervisor brief. It opens in a new window and uses the
+  browser print dialog.
+- **JSON** — the structured run: task, jurisdiction, statutory framework,
+  routing metrics, every signal with evidence, and the brief.
 
-- `missing_results_rule` — COMPLETED, `results_posted=false`, more than 365
-  days past primary completion (FDAAA 801). TERMINATED studies are skipped.
-- `timeline_delay_rule` — exact `days_overdue` between primary completion and
-  results posting (or today), flagged past the 180-day silence threshold.
-- `track_record_rule` — per-sponsor `total_studies`, `posted_results`,
-  `missing_results`, `avg_delay_days`, `credibility_score`; flags repeat
-  offenders.
+---
 
-Each rule returns the same signal schema the LLM agents return, so the HITL
-gate, API and dashboard need no change.
+## Verified Metrics
 
-### Benchmark: Three-Way Ablation
+| Metric | Value | Source |
+|---|---|---|
+| Gold-set F1 | **0.983** | `eval/gold_eval.py` on the labelled set |
+| US_FDAAA_801 recall | **71 / 71**, 0 FP, 0 FN | independent recomputation |
+| IN_NDCTR_2019 recall | **83 / 83**, 0 FP, 0 FN | independent recomputation |
 
-Five clinical audit queries, `max_studies=2`, same LangGraph pipeline. Results in
-`eval/benchmark_results.csv`.
+`eval/verify_predictions.py` reads the raw `studies` table with its own
+Supabase connection, recomputes the expected flags from the fields only, and
+asserts an exact match with the live symbolic rule on the flagged NCT ID set,
+`days_overdue`, the jurisdiction field and the citation string.
 
-| Metric                      | All-Cloud Baseline | Selective LLM Hybrid | Neuro-Symbolic MOSAIC+ |
-| --------------------------- | ------------------ | -------------------- | ---------------------- |
-| Total cloud calls           | 222                | 42                   | **14**                 |
-| Symbolic calls              | 0                  | 0                    | 5                      |
-| Mean latency per query      | 98.3 s             | 22.8 s               | **12.4 s**             |
-| Total signals               | 21                 | 6                    | 10                     |
-| Cloud calls vs. baseline    | —                  | −81.1 %              | **−93.7 %**            |
+Full report: [docs/prediction_verification.md](docs/prediction_verification.md).
 
-| Query                   | Baseline cloud / time | Hybrid cloud / time | Neuro-symbolic cloud / symbolic / time |
-| ----------------------- | --------------------- | ------------------- | -------------------------------------- |
-| Overdue missing results | 39 / 89.1 s           | 17 / 25.1 s         | 1 / 2 / 6.2 s                          |
-| Timeline delays         | 42 / 92.6 s           | 8 / 29.8 s          | 1 / 1 / 4.5 s                          |
-| Sponsor track record    | 51 / 99.8 s           | 7 / 27.7 s          | 1 / 2 / 7.4 s                          |
-| Broken promises         | 46 / 115.2 s          | 5 / 14.6 s          | 6 / 0 / 22.3 s                         |
-| Safety signals          | 44 / 94.9 s           | 5 / 16.8 s          | 5 / 0 / 21.7 s                         |
+### India Audit Console — live run
 
-Modes:
+![India NDCTR 2019 audit run](docs/screenshots/audit_india.png)
 
-| Mode             | `USE_LOCAL_WORKERS` | `USE_NEURO_SYMBOLIC` | Behaviour                                          |
-| ---------------- | ------------------- | -------------------- | -------------------------------------------------- |
-| `baseline`       | `false`             | `false`              | All six agents on cloud Gemini                     |
-| `mosaic`         | `true`              | `false`              | Selective LLM hybrid (local tier on qwen3.5:4b)    |
-| `neuro_symbolic` | either              | `true`               | Symbolic tier for three agents + Gemini for the rest |
+The run above used the India framework, `max_studies=2`, and returned a
+NDCTR 2019 badge, 2 symbolic calls and 4 signals. The JSON download and the
+PDF dossier both worked with no console errors.
 
-Reproduce with:
+### Neuro-symbolic cost
+
+| Mode | Agents on Gemini | Agents on rules | LLM calls per run |
+|---|---|---|---|
+| All-cloud baseline | 6 + supervisor | 0 | highest |
+| Selective hybrid | 5 + supervisor | 1 (local tier) | medium |
+| Neuro-symbolic MOSAIC+ | 3 + supervisor | 3 | lowest |
+
+Reproduce the ablation with:
 
 ```bash
 ..\.venv\Scripts\python.exe -u eval/benchmark.py --max-studies 2 --modes baseline,mosaic,neuro_symbolic
 ```
 
-> The hybrid mode routes only `track_record_agent` to local qwen3.5:4b. This
-> machine has no working GPU, so the heavier agents stay on Gemini. The
-> symbolic tier measured here costs one Supabase round-trip per rule; most of
-> its latency is network time to the hosted database.
-
 ---
 
-## 🎬 Demo
+## Quick Start (Local)
+
+Run these in two terminals from `Clinical-trial-Intelligence-GCP`.
+
+**1. Set up Python**
 
 ```bash
-# Run a live analysis against production
-curl -s -X POST \
-  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
-  -H "Content-Type: application/json" \
-  -d '{"task": "Find completed clinical trials where results were never posted", "max_studies": 3}' \
-  https://mosaic-api-569957100480.us-central1.run.app/api/v1/analyze | python3 -m json.tool
-```
-
-**Sample response:**
-
-```json
-{
-  "run_id": "a5712262-7b94-4bfc-9d46-6861000681fe",
-  "task": "Find completed clinical trials where results were never posted",
-  "final_brief": "Three completed clinical trials identified with results overdue by several years...",
-  "total_signals": 3,
-  "signals_requiring_review": 0,
-  "agents_activated": ["missing_results_agent", "track_record_agent"],
-  "duration_seconds": 15.24
-}
-```
-
----
-
-## ✨ Features
-
-### 6 Specialist Agents Running in Parallel
-
-| Agent               | What it detects                                                           |
-| ------------------- | ------------------------------------------------------------------------- |
-| Missing Results     | Completed trials with no results posted (legal violation after 12 months) |
-| Broken Promises     | Outcome switching — goals changed mid-study                              |
-| Track Record        | Sponsor credibility scores built over time                                |
-| Pattern Finder      | Cross-study patterns invisible to single-study readers                    |
-| Side Effect Checker | Safety gaps between official filings and published papers                 |
-| Timeline Analyst    | Silent delays past completion date with no explanation                    |
-
-### Three-Layer Memory System
-
-- **Episodic** — agents remember what they found in past sessions
-- **Procedural** — agents learn from human corrections permanently
-- **Semantic** — sponsor knowledge base grows with every analysis run
-
-### Human-in-the-Loop Gate
-
-- Low confidence signals → human review queue
-- Rejections → written to procedural memory → agent reasons differently forever
-- One correction changes agent behaviour in ALL future sessions
-
-### Production Infrastructure
-
-- Serverless on Cloud Run — scales to zero, costs nothing when idle
-- PostgreSQL + pgvector — semantic search over 1536-dimensional embeddings
-- 9 REST endpoints with FastAPI + auto-generated Swagger docs
-
----
-
-## 🛠 Tech Stack
-
-| Layer           | Technology                                     |
-| --------------- | ---------------------------------------------- |
-| Language        | Python 3.12 async                              |
-| Agent Framework | LangGraph 0.2.6                                |
-| LLM             | GPT-4o (reasoning)                             |
-| Embeddings      | OpenAI text-embedding-3-small (1536 dims)      |
-| API             | FastAPI + Uvicorn                              |
-| Database        | PostgreSQL 15 + pgvector (Cloud SQL)           |
-| Vector Search   | pgvector hnsw index                            |
-| File Storage    | Google Cloud Storage                           |
-| Deployment      | Google Cloud Run                               |
-| Secrets         | GCP Secret Manager                             |
-| HTTP Clients    | requests (ClinicalTrials.gov) + httpx (PubMed) |
-| Retry Logic     | tenacity                                       |
-| Validation      | Pydantic v2                                    |
-
----
-
-## 🏗 Architecture
-
-**DATA SOURCES**
-
-**├**── ClinicalTrials.gov API v2  **  (400K+ studies, free, no **auth)
-
-**└── PubMed eUtils API **           (research papers, **free, no auth)**
-
-**↓**
-
-**ING**ESTION LAYER
-
-**├── **clinical_trials_client.py    (async, **rate limited, retry)**
-
-**├── **pubmed_client.py             (esearch → **efetch, XML parse)**
-
-**├── **document_parser.py           (raw JSON **→ Pydantic models)**
-
-**└── **gcs_store.py                 (save raw **+ processed to GCS)**
-
-**    ↓**
-
-**PROCESSING LAYER**
-
-**├── **chunker.py                   **(500-word chunks, 50-word **overlap)
-
-**├── embedder.py            **      (OpenAI, batch 50, **1536 dims)**
-
-**└── vector_store.py **             (asyncpg + **pgvector cosine search)**
-
-**↓**
-
-**MEMORY LAYER (LangMem)**
-
-**├── **episodic_store.py            (past **sessions, semantic search)**
-
-**├── **procedural_store.py          (reasoning **rules + HITL learning)**
-
-**└── **semantic_store.py            (sponsor **credibility profiles)**
-
-**↓**
-
-**AGENT **GRAPH (LangGraph + GPT-4o — **PARALLEL EXECUTION)**
-
-**├── **Supervisor                   **(routes + compiles brief)**
-
-**├── **Missing Results Agent        **(threshold 0.65)**
-
-**├── Broken **Promises Agent        (threshold **0.60)**
-
-**├── Track Record Agent **          (threshold 0.70)
-
-**├─**─ Pattern Finder Agent    **     (threshold 0.65)**
-
-**├── Side **Effect Checker          **(threshold 0.55)**
-
-**└── Timeline **Analyst             (threshold **0.60)**
-
-**↓**
-
-**HITL GATE**
-
-**├── High confidence → **signals table (direct save)
-
-**└──** Low confidence → **review queue → human decision → **procedural memory
-
-**↓**
-
-**FAS**TAPI (9 endpoints) → **GOOGLE CLOUD RUN**
-
-## 📁 Project Structure
-
-**mosaic/**
-
-**│**
-
-**├── config/**
-
-**│**   ├── settings.py        **      # Pydantic **BaseSettings, all env vars
-
-**│   └── **logging_config.py        # **Centralised logging setup**
-
-**│**
-
-**├── **ingestion/
-
-**│   ├── **clinical_trials_client.py
-
-**│   ├── **pubmed_client.py
-
-**│   ├── **document_parser.py
-
-**│   ├── gcs_store.py**
-
-**│   └── run_ingestion.py     **    # Entry point — run **this first**
-
-**│**
-
-**├── processing/**
-
-**│   ├── chunker.py**
-
-**│  ** ├── embedder.py
-
-**│   **├── vector_store.py
-
-**│   **└── run_processing.py    **    # Entry point — run **this second
-
-**│**
-
-**├── memory/**
-
-**│  ** ├── episodic_store.py
-
-**│   ├── **procedural_store.py
-
-**│   └── **semantic_store.py
-
-**│**
-
-**├── agents/**
-
-**│   ├── **supervisor.py
-
-**│   ├── **broken_promises_agent.py
-
-**│   ├── **missing_results_agent.py
-
-**│   ├── **track_record_agent.py
-
-**│   ├── **pattern_finder_agent.py
-
-**│   ├── **side_effect_agent.py
-
-**│   └── **timeline_agent.py
-
-**│**
-
-**├── tools/**
-
-**│   ├── **search_tools.py          # 8 database + **memory tools**
-
-**│   ├── clinical_tools.py  **      # 4 live ClinicalTrials.gov tools
-
-**│   └── pubmed_tools.py          # 3 **live PubMed tools
-
-**│**
-
-**├── graph/**
-
-**│   ├── **state.py                 # MosaicState **TypedDict**
-
-**│   ├── graph_builder.py      **   # Wires all agents into LangGraph
-
-**│  ** └── hitl.py                  # HITL **gate + learning loop**
-
-**│**
-
-**├── api/**
-
-**│   ├── **main.py                  # FastAPI app **+ lifespan**
-
-**│   ├── schemas.py    **           # All Pydantic **request/response models**
-
-**│   ├── **dependencies.py          # Shared **resource singletons**
-
-**│   └── routers/**
-
-**│  **     ├── analysis.py          # POST **/api/v1/analyze**
-
-**│       ├── signals.py  **         # GET /api/v1/signals
-
-**│       **├── review.py            # GET + PATCH **/api/v1/review**
-
-**│       └── memory.py    **        # GET /api/v1/memory + **/sponsors**
-
-**│**
-
-**├── deployment/**
-
-**│   ├── **Dockerfile               # Multi-stage, **AMD64**
-
-**│   ├── .dockerignore**
-
-**│   └── **gcp/
-
-**│       ├── cloudsql_init.sql    # **Schema — run once after Cloud SQL setup
-
-**│       └── deploy.sh            # **Full GCP deployment script
-
-**│**
-
-**├── **.env.example                 # **Template — copy to .env and fill in**
-
-**├── **.gitignore
-
-**├── pyproject.toml           **    # pip install -e . for clean **imports**
-
-**├── requirements.txt**
-
-**└── **README.md
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Python 3.12+
-- Docker Desktop (for deployment)
-- Google Cloud account with billing enabled
-- OpenAI API key
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/YOUR_USERNAME/mosaic.git
-cd mosaic
-```
-
-### 2. Create virtual environment
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
-pip install -e .
 ```
 
-### 4. Set up GCP infrastructure
-
-```bash
-# Authenticate
-gcloud auth login
-gcloud auth application-default login
-gcloud config set project YOUR_PROJECT_ID
-
-# Enable APIs
-gcloud services enable sqladmin.googleapis.com storage.googleapis.com run.googleapis.com secretmanager.googleapis.com --project=YOUR_PROJECT_ID
-
-# Create Cloud Storage bucket
-gsutil mb -p YOUR_PROJECT_ID -l us-central1 gs://YOUR_BUCKET_NAME
-
-# Create Cloud SQL instance
-gcloud sql instances create clinical-trial-db \
-  --database-version=POSTGRES_15 \
-  --tier=db-f1-micro \
-  --zone=us-central1-f \
-  --project=YOUR_PROJECT_ID
-
-# Create database and user
-gcloud sql databases create clinical_trial_db --instance=clinical-trial-db
-gcloud sql users create mosaic_user --instance=clinical-trial-db --password=YOUR_PASSWORD
-```
-
-### 5. Create the database schema
-
-```bash
-# Whitelist your IP first
-curl -4 ifconfig.me  # copy this IP
-
-gcloud sql instances patch clinical-trial-db \
-  --authorized-networks=YOUR_IP/32 \
-  --project=YOUR_PROJECT_ID
-
-# Connect and run schema
-psql "host=YOUR_SQL_IP port=5432 dbname=clinical_trial_db user=mosaic_user"
-```
-
-Then paste the contents of `deployment/gcp/cloudsql_init.sql`.
-
-### 6. Configure environment variables
+**2. Fill in `.env`**
 
 ```bash
 cp .env.example .env
-# Fill in all values — see Environment Variables section below
 ```
 
-### 7. Run ingestion pipeline
+Required keys: `GOOGLE_API_KEY`, `GCP_PROJECT_ID`, `GCS_BUCKET_NAME`,
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+
+**3. Start the API**
 
 ```bash
-python3 ingestion/run_ingestion.py
-# Downloads studies from ClinicalTrials.gov and PubMed → saves to GCS
-# Expected: ~5-10 minutes for 150 studies
+..\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 8. Run processing pipeline
+Swagger UI: <http://127.0.0.1:8000/docs>
+
+**4. Start the dashboard**
 
 ```bash
-python3 processing/run_processing.py
-# Chunks studies, generates embeddings, saves to Cloud SQL
-# Expected: ~3-5 minutes, costs ~$0.001 in OpenAI API calls
+cd frontend
+npm install
+npm run dev
 ```
 
-### 9. Run the API locally
+Open <http://localhost:3000/dashboard/audit>.
 
-```bash
-uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
-# Open http://localhost:8000/docs for Swagger UI
-```
-
----
-
-## 🔐 Environment Variables
-
-Copy `.env.example` to `.env` and fill in all values:
+`frontend/.env.local` sets the backend URL:
 
 ```env
-# OpenAI
-OPENAI_API_KEY=sk-...
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-OPENAI_CHAT_MODEL=gpt-4o
-
-# GCP
-GCP_PROJECT_ID=your-project-id
-GCP_REGION=us-central1
-GCS_BUCKET_NAME=your-bucket-name
-
-# Cloud SQL
-DB_HOST=34.XXX.XXX.XXX          # Public IP for local dev
-DB_PORT=5432
-DB_NAME=clinical_trial_db
-DB_USER=mosaic_user
-DB_PASSWORD=your-password
-
-# API
-API_HOST=0.0.0.0
-API_PORT=8000
-API_ENV=development
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ```
 
-> **Never commit `.env` to git.** It is in `.gitignore` by default.
+The client also accepts the older name `NEXT_PUBLIC_API_BASE_URL`. Trailing
+slashes are stripped, so either form works.
 
 ---
 
-## 📡 Usage
+## Deployment
 
-### Run an analysis
+### Backend — Hugging Face Spaces (Docker SDK)
+
+1. Create a Space, choose **Docker** as the SDK, and pick the free CPU tier.
+2. Push this repository to the Space remote, or connect the GitHub repo.
+   Spaces reads the root `Dockerfile` and listens on port 7860.
+3. Add these values as **Secrets** in the Space settings:
+   `GOOGLE_API_KEY`, `GCP_PROJECT_ID`, `GCS_BUCKET_NAME`, `DB_HOST`,
+   `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
+4. Set `CORS_ORIGINS` as a **Variable** to the Vercel URL, for example
+   `https://mosaic.vercel.app`. Wildcards such as `https://*.vercel.app`
+   are supported, and `*` allows every origin.
+
+`.dockerignore` keeps `.venv`, `frontend/`, `.git`, `docs/`, `__pycache__`
+and `.env` out of the image.
+
+Local image check:
 
 ```bash
-curl -s -X POST \
+docker build -t mosaic-api .
+docker run --rm -p 7860:7860 --env-file .env mosaic-api
+```
+
+### Frontend — Vercel
+
+1. Import the repository and set the root directory to `frontend`.
+2. Add the environment variable
+   `NEXT_PUBLIC_API_URL=https://<space-subdomain>.hf.space`.
+3. Deploy. No other config is needed.
+
+### Database — Supabase
+
+Create a free project, run `deployment/gcp/cloudsql_init.sql` in the SQL
+editor, and copy the connection details into `DB_*`. The keep-alive workflow
+in `.github/workflows/supabase-keepalive.yml` pings the project every 3 days
+and supports manual runs. Add the repository secrets `SUPABASE_URL` and
+`SUPABASE_KEY`.
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/v1/analyze` | Run a full analysis |
+| `GET` | `/api/v1/signals` | List signals |
+| `GET` | `/api/v1/signals/{id}` | Get one signal |
+| `GET` | `/api/v1/review/queue` | Pending review items |
+| `PATCH` | `/api/v1/review/{id}` | Approve, reject or edit a signal |
+| `GET` | `/api/v1/memory/episodes` | Search past runs |
+| `GET` | `/api/v1/memory/procedures/{agent}` | Agent reasoning rules |
+| `GET` | `/api/v1/sponsors` | Sponsor profiles |
+| `GET` | `/api/v1/sponsors/{name}` | One sponsor profile |
+| `GET` | `/api/v1/health` | Health check |
+
+Example:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/v1/analyze \
   -H "Content-Type: application/json" \
-  -d '{"task": "Find completed trials with missing results", "max_studies": 5}' \
-  http://localhost:8000/api/v1/analyze | python3 -m json.tool
-```
-
-### Check the review queue
-
-```bash
-curl -s http://localhost:8000/api/v1/review/queue | python3 -m json.tool
-```
-
-### Submit a human review decision
-
-```bash
-curl -s -X PATCH \
-  -H "Content-Type: application/json" \
-  -d '{"decision": "reject", "reviewer": "analyst@company.com", "rejection_reason": "Trial was terminated early — exempt from posting requirement"}' \
-  http://localhost:8000/api/v1/review/QUEUE_ID_HERE | python3 -m json.tool
-```
-
-### Search agent memory
-
-```bash
-curl -s "http://localhost:8000/api/v1/memory/episodes?query=missing+results+sponsor" | python3 -m json.tool
-```
-
-### View agent reasoning rules
-
-```bash
-curl -s http://localhost:8000/api/v1/memory/procedures/missing_results_agent | python3 -m json.tool
+  -d '{"task": "Find completed trials with missing results", "max_studies": 2, "jurisdiction": "IN_NDCTR_2019"}' \
+  | python -m json.tool
 ```
 
 ---
 
-## 📚 API Documentation
+## Project Structure
 
-| Method    | Endpoint                              | Description                           |
-| --------- | ------------------------------------- | ------------------------------------- |
-| `POST`  | `/api/v1/analyze`                   | Trigger full analysis run             |
-| `GET`   | `/api/v1/signals`                   | List all generated signals            |
-| `GET`   | `/api/v1/signals/{id}`              | Get one signal by ID                  |
-| `GET`   | `/api/v1/review/queue`              | Get pending human review items        |
-| `PATCH` | `/api/v1/review/{id}`               | Submit approve/reject/edit decision   |
-| `GET`   | `/api/v1/memory/episodes`           | Search past agent sessions            |
-| `GET`   | `/api/v1/memory/procedures/{agent}` | Get agent reasoning rules             |
-| `GET`   | `/api/v1/sponsors`                  | List all sponsor profiles             |
-| `GET`   | `/api/v1/sponsors/{name}`           | Get one sponsor's credibility profile |
-| `GET`   | `/api/v1/health`                    | System health check                   |
-
-Full interactive documentation available at `/docs` (Swagger UI) when running locally.
-
----
-
-## ☁️ Deployment
-
-### Deploy to Google Cloud Run
-
-```bash
-# Make script executable (first time only)
-chmod +x deployment/gcp/deploy.sh
-
-# Run full deployment
-./deployment/gcp/deploy.sh
-```
-
-Or run manually step by step:
-
-```bash
-# 1. Build and push image (AMD64 required for Cloud Run)
-docker buildx build \
-  --platform linux/amd64 \
-  --tag gcr.io/YOUR_PROJECT_ID/mosaic-api:latest \
-  --file deployment/Dockerfile \
-  --push .
-
-# 2. Deploy to Cloud Run
-gcloud run deploy mosaic-api \
-  --image=gcr.io/YOUR_PROJECT_ID/mosaic-api:latest \
-  --platform=managed \
-  --region=us-central1 \
-  --memory=2Gi \
-  --cpu=2 \
-  --port=8000 \
-  --project=YOUR_PROJECT_ID
-```
-
-### Cost breakdown
-
-| Service         | Running                                          | Idle (SQL stopped) |
-| --------------- | ------------------------------------------------ | ------------------ |
-| Cloud Run       | ~$3-8/month | $0 (scales to zero)                |                    |
-| Cloud SQL       | ~$15-18/month | ~$0.50/month                     |                    |
-| Cloud Storage   | ~$0.03/month | ~$0.03/month                      |                    |
-| OpenAI API      | ~$15-25/month | $0                               |                    |
-| **Total** | **~$35-55/month** | **~$0.53/month** |                    |
-
-### Stop Cloud SQL when not in use
-
-```bash
-gcloud sql instances patch clinical-trial-db \
-  --activation-policy=NEVER \
-  --project=YOUR_PROJECT_ID
+```text
+Clinical-trial-Intelligence-GCP/
+├── Dockerfile              # Hugging Face Spaces image, port 7860
+├── .dockerignore
+├── api/                    # FastAPI app, routers and CORS setup
+├── agents/                 # Six specialist agents + symbolic rules
+├── graph/                  # LangGraph pipeline, state and HITL gate
+├── memory/                 # Episodic, procedural and semantic stores
+├── processing/             # Chunking, embeddings, vector store
+├── ingestion/              # ClinicalTrials.gov and PubMed clients
+├── config/                 # Settings and logging
+├── eval/                   # Benchmarks, gold set, prediction check
+├── docs/                   # Verification report and screenshots
+├── frontend/               # Next.js dashboard (deployed on Vercel)
+└── .github/workflows/      # Supabase keep-alive
 ```
 
 ---
 
+## Tests
 
-
-## 🗺 Roadmap
-
-- [ ] Add evaluation layer with LangSmith evals
-- [ ] Build a Streamlit dashboard for signal review
-- [ ] Add FDA adverse event database as a third data source
-- [ ] Implement scheduled runs via Cloud Scheduler
-- [ ] Add email alerts when high-confidence signals are generated
-- [ ] Build sponsor comparison feature across multiple organisations
-- [ ] Add support for international trial registries (EudraCT, ISRCTN)
-- [ ] Implement fine-tuned embedding model for clinical domain
+```bash
+..\.venv\Scripts\python.exe -m pytest tests
+..\.venv\Scripts\python.exe eval/verify_predictions.py
+```
 
 ---
 
-## 📄 License
+## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT — see [LICENSE](LICENSE).

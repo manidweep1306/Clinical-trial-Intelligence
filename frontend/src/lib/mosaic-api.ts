@@ -1,4 +1,8 @@
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL ??
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const ANALYZE_TIMEOUT_MS = 240_000;

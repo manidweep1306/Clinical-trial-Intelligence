@@ -23,6 +23,7 @@
 
 
 import asyncio
+import re
 from contextlib import asynccontextmanager
 # asynccontextmanager turns an async generator function into
 # an async context manager — used for FastAPI's lifespan pattern.
@@ -129,17 +130,50 @@ app = FastAPI(
 
 ##############################################################################
 # CORS MIDDLEWARE
+#
+# Origins come from CORS_ORIGINS (comma-separated). Exact values are passed
+# to allow_origins; values with `*`, such as `https://*.vercel.app`, become
+# an allow_origin_regex. A lone `*` allows every origin and disables
+# credentials, which the CORS spec requires.
 ##############################################################################
+
+
+def _parse_cors_origins(raw: str) -> tuple[list[str], str | None]:
+    """Split CORS_ORIGINS into exact origins and a wildcard regex."""
+    exact: list[str] = []
+    patterns: list[str] = []
+    for item in (raw or "").split(","):
+        origin = item.strip()
+        if not origin:
+            continue
+        if origin == "*":
+            # A single wildcard wins: allow every origin.
+            return ["*"], None
+        if "*" in origin:
+            patterns.append(
+                "^" + re.escape(origin).replace(r"\*", ".*") + "$"
+            )
+        elif origin not in exact:
+            exact.append(origin)
+    return exact, ("|".join(patterns) if patterns else None)
+
+
+cors_origins, cors_origin_regex = _parse_cors_origins(settings.cors_origins)
+logger.info(
+    f"CORS configured | origins={cors_origins} regex={cors_origin_regex}"
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
-    # Allow the local Next.js dashboard origins.
+    allow_origins=cors_origins,
+    # Exact origins from CORS_ORIGINS, for example http://localhost:3000.
 
-    allow_credentials=True,
+    allow_origin_regex=cors_origin_regex,
+    # Wildcard origins from CORS_ORIGINS, for example https://*.vercel.app.
+
+    allow_credentials="*" not in cors_origins,
+    # Credentials are not allowed together with a full wildcard.
+
     allow_methods=["*"],
     # Allow all HTTP methods: GET, POST, PATCH, DELETE etc.
 

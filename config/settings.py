@@ -272,6 +272,19 @@ class Settings(BaseSettings):
         description="Environment name : development or production"
     )
 
+    cors_origins: str = Field(
+        default=(
+            "http://localhost:3000,http://127.0.0.1:3000,"
+            "https://*.vercel.app"
+        ),
+        # Comma-separated browser origins allowed to call this API.
+        # Exact values go to allow_origins. A value with `*` (for example
+        # `https://*.vercel.app`) becomes a matching regex. A single `*`
+        # allows every origin and turns credentials off, as CORS requires.
+        # On Hugging Face Spaces set CORS_ORIGINS to the Vercel URL.
+        description="Comma-separated CORS origins, wildcards allowed"
+    )
+
     # ── COMPUTED PROPERTIES ───────────────────────────────────
 
     @property

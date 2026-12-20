@@ -1,0 +1,41 @@
+# Local virtual environment (dependencies are installed inside the image).
+.venv/
+venv/
+
+# Frontend is deployed separately on Vercel.
+frontend/
+
+# Git history and editor files.
+.git/
+.gitignore
+.github/
+
+# Documentation and screenshots are not needed at runtime.
+docs/
+
+# Logs and generated artifacts.
+*.log
+logs/
+.pytest_cache/
+.streamlit/
+notebooks/
+data/
+
+# Tests and offline evaluation scripts.
+tests/
+eval/
+
+# Python bytecode.
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Secrets never enter the image.
+.env
+.env.*
+!.env.example
+
+# OS noise.
+.DS_Store
+Thumbs.db
