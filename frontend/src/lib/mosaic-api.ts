@@ -106,6 +106,7 @@ export interface AnalysisRequest {
 export interface RoutingMetrics {
   agents_activated: string[];
   agents_skipped: string[];
+  agents_symbolic?: string[];
   local_calls: number;
   cloud_calls: number;
   symbolic_calls?: number;

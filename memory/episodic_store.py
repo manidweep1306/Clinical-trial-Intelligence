@@ -178,7 +178,9 @@ class EpisodicStore:
         # If we used different models, similarity search would give
         # meaningless results.
 
-        logger.info("EpisodicStore initialised")
+        # Debug level: every agent module builds a store at import, so an
+        # info line here repeats once per module for one shared pool.
+        logger.debug("EpisodicStore initialised")
 
     # ──────────────────────────────────────────────────────────
     # PRIVATE HELPER METHOD: _ensure_pool

@@ -241,6 +241,19 @@ async def supervisor_compile(state: MosaicState) -> dict:
     # Explained in detail below in _format_signals_for_llm.
 
     # ── BUILD THE PROMPT FOR GPT-4o ───────────────────────────────────────
+    # A trial completed before 2007 sits outside FDAAA 801: the law was
+    # enacted then and does not apply retroactively. Tell the model so it
+    # states the facts instead of asserting penalties.
+    retroactivity_note = ""
+    if jurisdiction == "US_FDAAA_801":
+        retroactivity_note = (
+            "\nFDA RETROACTIVITY CAVEAT:\n"
+            "FDA’s FDAAA 801 requirements were enacted in 2007 and do not "
+            "apply retroactively. If a flagged trial finished before 2007, "
+            "add one factual note that says this. Do not assert statutory "
+            "civil monetary penalties for such a trial.\n"
+        )
+
     system_prompt = f"""You are the Chief Intelligence Officer of TrialGuard —
 a clinical trial research integrity system. Your job is to compile
 a professional executive intelligence brief from the signals generated
@@ -255,14 +268,14 @@ BRIEF FORMAT:
 2. SIGNALS BY PRIORITY — each signal as a numbered item with:
    - What was found
    - Why it matters
-   - What action to take
+   - Recommended action
 3. SIGNALS REQUIRING HUMAN REVIEW — list any low-confidence signals
 4. PIPELINE HEALTH — note any errors or issues during the run
 
 TONE: Professional, factual, actionable. Write as if briefing a
 senior compliance officer or investigative journalist.
 Be specific — include NCT IDs, sponsor names, and exact timeframes.
-"""
+{retroactivity_note}"""
     # The system prompt establishes GPT-4o's role and gives it
     # a clear format to follow. Structured prompts produce
     # structured, consistent outputs — critical for a production system.

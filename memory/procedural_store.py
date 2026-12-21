@@ -287,7 +287,8 @@ class ProceduralStore:
         # Same pattern as EpisodicStore — we only open the database
         # connection when we actually need it.
 
-        logger.info("ProceduralStore initialised")
+        # Debug level: modules build a store at import, so this repeats.
+        logger.debug("ProceduralStore initialised")
 
     # ──────────────────────────────────────────────────────────
     # PRIVATE HELPER: _ensure_pool

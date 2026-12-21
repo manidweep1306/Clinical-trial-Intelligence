@@ -61,13 +61,13 @@ def _route_specialists(state: MosaicState) -> list[Send]:
 
 def build_mosaic_graph():
     """
-    Builds and compiles the complete MOSAIC agent graph.
+    Builds and compiles the complete TrialGuard agent graph.
 
     Returns a compiled LangGraph graph ready to invoke.
     Call this once at startup and reuse the compiled graph.
     """
 
-    logger.info("Building MOSAIC agent graph...")
+    logger.info("Building TrialGuard agent graph...")
 
     # ── CREATE THE GRAPH ───────────────────────────────────────
     graph = StateGraph(MosaicState)
@@ -125,7 +125,7 @@ def build_mosaic_graph():
     # and returns a runnable graph object.
 
     logger.info(
-        f"MOSAIC graph compiled successfully | nodes=8"
+        f"TrialGuard graph compiled successfully | nodes=8"
     )
 
     return compiled

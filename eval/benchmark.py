@@ -7,6 +7,7 @@ pipeline and records the same metrics.
                    all six specialist agents on cloud Gemini
   mosaic         : USE_LOCAL_WORKERS=true,  USE_NEURO_SYMBOLIC=false
                    selective LLM hybrid, local tier on qwen3.5:4b
+                   (`mosaic` is the legacy internal CLI flag name for this arm)
   symbolic_only  : the three deterministic rules only
                    (missing results, timeline delay, sponsor track record),
                    no supervisor, no brief, 0 local and 0 cloud LLM calls

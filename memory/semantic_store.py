@@ -117,7 +117,8 @@ class SemanticStore:
         # EpisodicStore and ProceduralStore — only open the database
         # connection when we actually need it.
 
-        logger.info("SemanticStore initialised")
+        # Debug level: modules build a store at import, so this repeats.
+        logger.debug("SemanticStore initialised")
 
     # ──────────────────────────────────────────────────────────
     # PRIVATE HELPER: _ensure_pool
