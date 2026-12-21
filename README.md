@@ -361,7 +361,12 @@ The backend started from [`SetuAI/Clinical-trial-Intelligence-GCP`](https://gith
 an MIT-licensed multi-agent scaffold. The dashboard shell started from
 [`arhamkhnz/next-shadcn-admin-dashboard`](https://github.com/arhamkhnz/next-shadcn-admin-dashboard),
 an MIT-licensed Next.js admin template. Both upstream repositories are cited
-here openly. `frontend/LICENSE` is kept unchanged, as the MIT licence requires.
+here openly.
+
+The root [`LICENSE`](LICENSE) covers the original TrialGuard code in this
+repository. It does not replace the upstream notices. The dashboard shell in
+`frontend/` keeps the template license in `frontend/LICENSE` (Copyright (c)
+2024 Mohammed Arham Khan), unchanged, as the MIT license requires.
 
 Our original contributions:
 
@@ -377,4 +382,10 @@ Our original contributions:
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+TrialGuard is released under the MIT License. See the root [LICENSE](LICENSE)
+file for the full text (Copyright (c) 2026 Yarabarla Manidweep).
+
+The `frontend/` dashboard shell started from an MIT-licensed template. That part
+keeps its own notice in [`frontend/LICENSE`](frontend/LICENSE) (Copyright (c)
+2024 Mohammed Arham Khan). Both licenses are MIT, so the two notices do not
+conflict. Keep `frontend/LICENSE` in place when you reuse this code.
