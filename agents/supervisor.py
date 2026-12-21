@@ -147,6 +147,10 @@ async def supervisor_route(state: MosaicState) -> dict:
         "error_log":        [],
         # Empty error log at start — agents write errors here
         # if something goes wrong during their run.
+
+        "agent_errors":     [],
+        "warnings":         [],
+        # Start clean; the compile step fills both lists for the API.
     }
 
 
@@ -193,27 +197,53 @@ async def supervisor_compile(state: MosaicState) -> dict:
     jurisdiction     = state.get("jurisdiction") or "US_FDAAA_801"
     framework        = jurisdiction_config(jurisdiction)
 
+    # Per-agent errors are written to error_log by each specialist.
+    # Literature notes and other non-fatal notes are reported as warnings.
+    agent_errors = list(dict.fromkeys(
+        str(item) for item in (state.get("error_log") or []) if item
+    ))
+    warnings = list(dict.fromkeys(
+        list(literature_notes)
+        + [str(item) for item in (state.get("warnings") or []) if item]
+    ))
+
     logger.info(
         f"Supervisor compiling brief | "
         f"signals={len(signals)} | "
-        f"agents_activated={len(agents_activated)}"
+        f"agents_activated={len(agents_activated)} | "
+        f"agent_errors={len(agent_errors)}"
     )
 
     if not signals:
-        # No signals found by any agent — return a clean summary.
-        # This can happen when the task finds no issues in the data.
-        logger.info("No signals found — returning clean brief")
+        # No signals found by any agent. Only a clean run may say that no
+        # signals were detected. A run with agent errors is partial.
+        logger.info("No signals found — returning summary brief")
+        intro = (
+            f"**STATUTORY FRAMEWORK:** {framework['label']} "
+            f"({framework['citation']}).\n\n**EXECUTIVE SUMMARY:** "
+        )
+        if agent_errors:
+            summary = intro + (
+                f"Analysis incomplete. {len(agent_errors)} specialist agent(s) "
+                "failed during this run, so the absence of signals is not "
+                f"evidence of a clean result under {framework['short']}. Read "
+                "the pipeline health section before you rely on this brief."
+            )
+        else:
+            summary = intro + (
+                "Analysis complete. No significant research integrity signals "
+                f"were detected for the specified task and study set under "
+                f"{framework['short']}."
+            )
+        health = _pipeline_health_section(agent_errors, warnings)
+        if health:
+            summary = summary.rstrip() + "\n\n" + health
         return {
-            "final_brief":  _with_literature_notes(
-                f"**STATUTORY FRAMEWORK:** {framework['label']} "
-                f"({framework['citation']}).\n\n"
-                "**EXECUTIVE SUMMARY:** Analysis complete. "
-                "No significant research integrity signals were detected "
-                f"for the specified task and study set under "
-                f"{framework['short']}.",
-                literature_notes,
-            ),
+            "final_brief":      summary,
             "run_complete":     True,
+            "total_signals":    0,
+            "agent_errors":     agent_errors,
+            "warnings":         warnings,
         }
 
     # ── SEPARATE SIGNALS BY REVIEW STATUS ────────────────────────────────
@@ -263,6 +293,12 @@ STATUTORY FRAMEWORK FOR THIS RUN: {framework['label']}.
 Open the brief with a line that names this framework exactly, and cite
 it again wherever you list a finding. Do not cite any other regime.
 
+PIPELINE HEALTH RULE:
+If the input lists AGENT ERRORS or WARNINGS, you must add a section
+titled "PIPELINE HEALTH / WARNINGS" that lists each item. State clearly
+that the run is partial. Never write that no signals were detected when
+an agent error is present.
+
 BRIEF FORMAT:
 1. EXECUTIVE SUMMARY — 2-3 sentences summarising the most critical findings
 2. SIGNALS BY PRIORITY — each signal as a numbered item with:
@@ -292,6 +328,9 @@ SIGNALS FOUND BY AGENTS:
 HIGH CONFIDENCE SIGNALS: {len(high_confidence_signals)}
 SIGNALS REQUIRING REVIEW: {len(review_signals)}
 AGENTS ACTIVATED: {', '.join(agents_activated)}
+
+AGENT ERRORS:{_error_block(agent_errors)}
+WARNINGS:{_error_block(warnings)}
 
 Please compile the final intelligence brief now.
 """
@@ -332,8 +371,13 @@ Please compile the final intelligence brief now.
         # _fallback_brief() generates a basic brief from the raw signal
         # data without using GPT-4o — explained below.
 
+    # Make sure the health block is present even if the model forgot it.
+    health = _pipeline_health_section(agent_errors, warnings)
+    if health and "PIPELINE HEALTH" not in final_brief.upper():
+        final_brief = final_brief.rstrip() + "\n\n" + health
+
     return {
-        "final_brief":              _with_literature_notes(final_brief, literature_notes),
+        "final_brief":              final_brief,
         # The complete intelligence brief — returned to the API caller.
 
         "run_complete":             True,
@@ -345,18 +389,44 @@ Please compile the final intelligence brief now.
         "signals_requiring_review": len(review_signals),
         # How many signals went to the human review queue.
 
+        "agent_errors":             agent_errors,
+        # Per-agent failures, so the API can show a partial run.
+
+        "warnings":                 warnings,
+        # Non-fatal notes for the same run.
     }
 
 
 ##############################################################################
-# PRIVATE HELPER: _with_literature_notes
+# PRIVATE HELPER: _pipeline_health_section
 ##############################################################################
 
-def _with_literature_notes(brief: str, notes: list[str]) -> str:
-    """Append any skipped-check notes to the end of the brief."""
-    if not notes:
-        return brief
-    return brief.rstrip() + "\n\n**LITERATURE CHECK:** " + " ".join(notes)
+def _error_block(items: list[str]) -> str:
+    """Format error or warning items as a prompt block."""
+    if not items:
+        return " none"
+    return "\n" + "\n".join(f"- {item}" for item in items)
+
+
+def _pipeline_health_section(agent_errors: list[str], warnings: list[str]) -> str:
+    """Build the PIPELINE HEALTH / WARNINGS block for the brief.
+
+    Returns an empty string when the run has no errors and no warnings.
+    """
+    if not agent_errors and not warnings:
+        return ""
+
+    lines = ["**PIPELINE HEALTH / WARNINGS:**"]
+    if agent_errors:
+        lines.append(
+            f"**{len(agent_errors)} agent error(s) occurred. This run is "
+            "partial. Do not treat an empty signal list as a clean result.**"
+        )
+        for item in agent_errors:
+            lines.append(f"- {item}")
+    for item in warnings:
+        lines.append(f"- {item}")
+    return "\n".join(lines)
 
 
 ##############################################################################

@@ -64,6 +64,11 @@ CLOUD_SEMAPHORE = asyncio.Semaphore(2)
 # the next key, then to Groq, then to the deterministic brief.
 _MAX_RETRIES_PER_KEY = 1
 
+# Transient provider faults (503 UNAVAILABLE, high demand, timeouts) get a
+# short exponential backoff before the router moves to the next provider.
+_MAX_TRANSIENT_RETRIES = 2
+_RETRY_BASE_DELAY_SEC = 0.5
+
 # Round-robin position across settings.gemini_key_pool.
 _gemini_rotation_index = 0
 
@@ -290,13 +295,63 @@ def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
     }
 
 
-def _is_rate_limit_error(error: Exception) -> bool:
+def _error_status_code(error: Exception) -> int | None:
+    """Read an HTTP status code from an error object, if it has one."""
     status_code = getattr(error, "status_code", None)
     response = getattr(error, "response", None)
     if status_code is None and response is not None:
         status_code = getattr(response, "status_code", None)
+    try:
+        return int(status_code) if status_code is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_rate_limit_error(error: Exception) -> bool:
+    status_code = _error_status_code(error)
     message = str(error).upper()
     return status_code == 429 or "RESOURCE_EXHAUSTED" in message or "429" in message
+
+
+def _is_auth_error(error: Exception) -> bool:
+    """True when the key or token is rejected, so rotating may help."""
+    status_code = _error_status_code(error)
+    if status_code in (401, 403):
+        return True
+    message = str(error).upper()
+    return any(
+        marker in message
+        for marker in (
+            "UNAUTHENTICATED",
+            "ACCESS_TOKEN_TYPE_UNSUPPORTED",
+            "API_KEY_INVALID",
+            "API KEY NOT VALID",
+            "INVALID API KEY",
+            "PERMISSION_DENIED",
+        )
+    )
+
+
+def _is_transient_error(error: Exception) -> bool:
+    """True for temporary provider faults that a short retry can fix."""
+    if _is_rate_limit_error(error) or _is_auth_error(error):
+        return False
+    if _error_status_code(error) in (500, 502, 503, 504):
+        return True
+    message = str(error).upper()
+    return any(
+        marker in message
+        for marker in (
+            "UNAVAILABLE",
+            "OVERLOADED",
+            "HIGH DEMAND",
+            "TRY AGAIN",
+            "DEADLINE_EXCEEDED",
+            "TIMED OUT",
+            "TIMEOUT",
+            "CONNECTION RESET",
+        )
+    )
 
 
 async def _invoke_local(agent_name: str, llm: Any, messages: Any, **kwargs: Any) -> Any:
@@ -338,36 +393,65 @@ def _cloud_attempts(llm: Any) -> Iterator[tuple[str, Any]]:
 
 
 async def invoke_llm(agent_name: str, llm: Any, messages: Any, **kwargs: Any) -> Any:
-    """Invoke an agent model with fail-fast key rotation and Groq failover.
+    """Invoke an agent model with retries and key/provider rotation.
 
-    Cloud errors that are not rate limits (bad request, connection reset)
-    are raised at once: another key cannot fix them.
+    - 503 UNAVAILABLE / high demand: short exponential backoff on the current
+      key, then rotate to the next key in the pool.
+    - 429 rate limit: rotate to the next key at once.
+    - 401 / invalid key / ACCESS_TOKEN_TYPE_UNSUPPORTED: skip the key at once.
+    - Any other error (bad request, etc.): raise at once, because another
+      key cannot fix it.
     """
     if settings.use_local_workers and agent_name in LOCAL_TIER_AGENTS:
         return await _invoke_local(agent_name, llm, messages, **kwargs)
 
     last_error: Exception | None = None
     for provider, model in _cloud_attempts(llm):
-        metrics = _run_metrics.get()
-        try:
-            async with CLOUD_SEMAPHORE:
+        transient_attempts = 0
+        while True:
+            metrics = _run_metrics.get()
+            try:
+                async with CLOUD_SEMAPHORE:
+                    if metrics is not None:
+                        metrics.cloud_calls += 1
+                    response = await model.ainvoke(messages, **kwargs)
                 if metrics is not None:
-                    metrics.cloud_calls += 1
-                response = await model.ainvoke(messages, **kwargs)
-            if metrics is not None:
-                input_tokens, output_tokens = _usage_tokens(response)
-                metrics.input_tokens += input_tokens
-                metrics.output_tokens += output_tokens
-                metrics.provider_used = provider
-            return response
-        except Exception as error:
-            last_error = error
-            if not _is_rate_limit_error(error):
+                    input_tokens, output_tokens = _usage_tokens(response)
+                    metrics.input_tokens += input_tokens
+                    metrics.output_tokens += output_tokens
+                    metrics.provider_used = provider
+                return response
+            except Exception as error:
+                last_error = error
+                if _is_auth_error(error):
+                    logger.warning(
+                        f"LLM key rejected; rotating | provider={provider} | "
+                        f"error={error}"
+                    )
+                    break
+                if _is_rate_limit_error(error):
+                    logger.warning(
+                        f"LLM provider rate limited | provider={provider} | "
+                        f"error={error}"
+                    )
+                    break
+                if _is_transient_error(error):
+                    if transient_attempts < _MAX_TRANSIENT_RETRIES:
+                        transient_attempts += 1
+                        delay = _RETRY_BASE_DELAY_SEC * (2 ** (transient_attempts - 1))
+                        logger.warning(
+                            f"LLM provider transient error; retrying in {delay:.1f}s | "
+                            f"provider={provider} | attempt={transient_attempts} | "
+                            f"error={error}"
+                        )
+                        await asyncio.sleep(delay)
+                        continue
+                    logger.warning(
+                        f"LLM provider transient retries exhausted; rotating | "
+                        f"provider={provider} | error={error}"
+                    )
+                    break
                 raise
-            logger.warning(
-                f"LLM provider rate limited | provider={provider} | "
-                f"error={error}"
-            )
 
     metrics = _run_metrics.get()
     if metrics is not None:

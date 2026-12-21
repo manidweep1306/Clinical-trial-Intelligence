@@ -52,6 +52,12 @@ class MosaicState(TypedDict):
     # skipped because PubMed has no indexed article.
     literature_notes: Annotated[list[str], _merge_lists]
 
+    # Per-agent errors and non-fatal warnings for the run. The supervisor
+    # copies error_log into agent_errors at compile time, so the API can
+    # return both lists without reading internal state.
+    agent_errors: list[str]
+    warnings:     list[str]
+
     # ── SUPERVISOR OUTPUTS ─────────────────────────────────────
     final_brief:  str
     run_complete: bool

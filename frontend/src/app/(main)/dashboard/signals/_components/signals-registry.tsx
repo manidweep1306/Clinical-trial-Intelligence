@@ -105,12 +105,22 @@ export function SignalsRegistry() {
     }
   }, []);
 
+  // Repeated runs on the same study are correct history, not duplicates.
+  // This map makes them visible and filterable.
+  const nctCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const signal of signals) {
+      counts.set(signal.nct_id, (counts.get(signal.nct_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [signals]);
+
   const columns = useMemo<ColumnDef<DataTableFeatures, Signal>[]>(
     () => [
       {
         id: "search",
         accessorFn: (signal) =>
-          `${signal.nct_id} ${signal.signal_type} ${signal.agent} ${signal.summary} ${signal.status}`,
+          `${signal.nct_id} ${signal.signal_type} ${signal.agent} ${signal.summary} ${signal.status} ${signal.run_id ?? ""}`,
         filterFn: "includesString",
         enableSorting: false,
       },
@@ -167,6 +177,35 @@ export function SignalsRegistry() {
         ),
       },
       {
+        id: "repeat",
+        accessorFn: (signal) => ((nctCounts.get(signal.nct_id) ?? 1) > 1 ? "Repeated" : "Single"),
+        header: "Run history",
+        filterFn: "equalsString",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const count = nctCounts.get(row.original.nct_id) ?? 1;
+          const runId = row.original.run_id;
+          if (count <= 1 && !runId) {
+            return <span className="text-muted-foreground text-xs">—</span>;
+          }
+          return (
+            <div className="flex flex-col gap-0.5">
+              {count > 1 && (
+                <Badge
+                  variant="outline"
+                  className="w-fit border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                >
+                  {count} rows across runs
+                </Badge>
+              )}
+              <span className="text-muted-foreground font-mono text-[10px]">
+                run {runId ? runId.slice(0, 8) : "—"}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
         accessorKey: "created_at",
         header: "Created",
         enableSorting: false,
@@ -177,7 +216,7 @@ export function SignalsRegistry() {
         ),
       },
     ],
-    [openDetail],
+    [openDetail, nctCounts],
   );
 
   const table = useTable({
@@ -198,6 +237,7 @@ export function SignalsRegistry() {
   const search = (table.getColumn("search")?.getFilterValue() as string | undefined) ?? "";
   const severityFilter = (table.getColumn("severity")?.getFilterValue() as string | undefined) ?? "All";
   const statusFilter = (table.getColumn("status")?.getFilterValue() as string | undefined) ?? "All";
+  const repeatFilter = (table.getColumn("repeat")?.getFilterValue() as string | undefined) ?? "All";
 
   function setFilter(columnId: string, value: string) {
     table.getColumn(columnId)?.setFilterValue(!value || value === "All" ? undefined : value);
@@ -239,7 +279,9 @@ export function SignalsRegistry() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">All signals</CardTitle>
-          <CardDescription>{total} signals match the current filters.</CardDescription>
+          <CardDescription>
+            {total} signals match the current filters · {nctCounts.size} distinct NCT IDs loaded.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 px-0">
           <div className="flex flex-wrap items-center gap-3 px-4">
@@ -281,7 +323,19 @@ export function SignalsRegistry() {
                 </SelectGroup>
               </SelectContent>
             </Select>
-            {(search || severityFilter !== "All" || statusFilter !== "All") && (
+            <Select value={repeatFilter} onValueChange={(value) => setFilter("repeat", value)}>
+              <SelectTrigger size="sm" className="w-48" aria-label="Filter by run history">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="All">All studies</SelectItem>
+                  <SelectItem value="Repeated">Repeated NCT only</SelectItem>
+                  <SelectItem value="Single">Single run only</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            {(search || severityFilter !== "All" || statusFilter !== "All" || repeatFilter !== "All") && (
               <Button variant="ghost" size="sm" onClick={resetFilters}>
                 Clear filters
               </Button>
@@ -417,6 +471,10 @@ export function SignalsRegistry() {
                   <div>
                     <p className="text-muted-foreground text-xs">Created</p>
                     <p className="text-xs">{formatTimestamp(detail.created_at)}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Run</p>
+                    <p className="font-mono text-xs">{detail.run_id ? detail.run_id.slice(0, 8) : "Before run tracking"}</p>
                   </div>
                 </div>
 

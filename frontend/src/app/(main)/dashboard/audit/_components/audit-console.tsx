@@ -7,7 +7,7 @@ import { AlertTriangle, Binary, Clock, Cloud, Cpu, Download, FileJson, FileText,
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -41,6 +41,119 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+// Show the signal citation when present, else the run framework.
+function signalCitation(citation: string | undefined, jurisdiction: string): string {
+  return citation?.trim() ? citation : frameworkLabel(jurisdiction);
+}
+
+// Small Markdown renderer for briefs. It covers the syntax the agents
+// produce: bold, headings and lists. No new dependency is added.
+function inlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const pattern = /\*\*(.+?)\*\*/g;
+  let lastIndex = 0;
+  let index = 0;
+  let match = pattern.exec(text);
+  while (match !== null) {
+    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+    nodes.push(<strong key={`${keyPrefix}-b-${index}`}>{match[1]}</strong>);
+    index += 1;
+    lastIndex = pattern.lastIndex;
+    match = pattern.exec(text);
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return nodes;
+}
+
+function BriefMarkdown({ text }: { text: string }) {
+  const blocks: React.ReactNode[] = [];
+  let listItems: string[] = [];
+
+  const flushList = (key: string) => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={key} className="list-disc space-y-1 pl-5">
+        {listItems.map((item, itemIndex) => (
+          <li key={`${key}-li-${itemIndex}`}>{inlineMarkdown(item, `${key}-${itemIndex}`)}</li>
+        ))}
+      </ul>,
+    );
+    listItems = [];
+  };
+
+  text.split(/\r?\n/).forEach((raw, lineIndex) => {
+    const line = raw.trimEnd();
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line.trim());
+    if (heading) {
+      flushList(`ul-${lineIndex}`);
+      blocks.push(
+        <h3 key={`h-${lineIndex}`} className="text-foreground mt-4 text-base font-semibold first:mt-0">
+          {inlineMarkdown(heading[2], `h-${lineIndex}`)}
+        </h3>,
+      );
+      return;
+    }
+
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (bullet) {
+      listItems.push(bullet[1]);
+      return;
+    }
+
+    if (!line.trim()) {
+      flushList(`ul-${lineIndex}`);
+      return;
+    }
+
+    flushList(`ul-${lineIndex}`);
+    blocks.push(
+      <p key={`p-${lineIndex}`} className="whitespace-pre-wrap">
+        {inlineMarkdown(line, `p-${lineIndex}`)}
+      </p>,
+    );
+  });
+  flushList("ul-end");
+
+  return <div className="space-y-2">{blocks}</div>;
+}
+
+// The same Markdown rules, for the print-ready dossier HTML.
+function markdownToHtml(text: string): string {
+  const lines = escapeHtml(text || "No brief generated.").split(/\r?\n/);
+  const out: string[] = [];
+  let listOpen = false;
+
+  const inline = (value: string) => value.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const closeList = () => {
+    if (!listOpen) return;
+    out.push("</ul>");
+    listOpen = false;
+  };
+
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    const heading = /^(#{1,4})\s+(.*)$/.exec(line.trim());
+    if (heading) {
+      closeList();
+      out.push(`<h3>${inline(heading[2])}</h3>`);
+      continue;
+    }
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+    if (bullet) {
+      if (!listOpen) {
+        out.push("<ul>");
+        listOpen = true;
+      }
+      out.push(`<li>${inline(bullet[1])}</li>`);
+      continue;
+    }
+    closeList();
+    if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  return out.join("\n");
+}
+
 function dossierPayload(result: AnalysisResponse, query: string) {
   return {
     generated_at: new Date().toISOString(),
@@ -50,10 +163,13 @@ function dossierPayload(result: AnalysisResponse, query: string) {
     statutory_framework: result.statutory_framework,
     telemetry: {
       symbolic_calls: result.routing_metrics.symbolic_calls ?? 0,
+      agents_symbolic: result.routing_metrics.agents_symbolic ?? [],
       cloud_calls: result.routing_metrics.cloud_calls,
       local_calls: result.routing_metrics.local_calls,
       latency_seconds: result.duration_seconds,
     },
+    agent_errors: result.agent_errors ?? [],
+    warnings: result.warnings ?? [],
     executive_brief: result.final_brief,
     signals: result.signals,
   };
@@ -70,7 +186,7 @@ function buildDossierHtml(result: AnalysisResponse, query: string): string {
         <td>${escapeHtml(agentLabel(signal.agent))}</td>
         <td>${escapeHtml(signal.signal_type)}</td>
         <td class="num">${signal.confidence.toFixed(2)}</td>
-        <td>${escapeHtml(signal.statutory_citation || frameworkLabel(result.jurisdiction))}</td>
+        <td>${escapeHtml(signalCitation(signal.statutory_citation, result.jurisdiction))}</td>
         <td>${escapeHtml(signal.summary)}</td>
       </tr>`,
         )
@@ -90,7 +206,12 @@ function buildDossierHtml(result: AnalysisResponse, query: string): string {
   .meta { display: grid; grid-template-columns: 150px 1fr; gap: 2px 10px; margin-top: 12px; }
   .meta dt { font-weight: bold; }
   .meta dd { margin: 0; }
-  .brief { white-space: pre-wrap; border: 1px solid #ccc; border-radius: 4px; padding: 10px; background: #fafafa; }
+  .brief { border: 1px solid #ccc; border-radius: 4px; padding: 10px; background: #fafafa; }
+  .brief h3 { font-size: 12px; margin: 10px 0 4px; }
+  .brief h3:first-child { margin-top: 0; }
+  .brief p { margin: 4px 0; }
+  .brief ul { margin: 4px 0 8px 18px; padding: 0; }
+  .brief li { margin: 2px 0; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
   th, td { border: 1px solid #ccc; padding: 5px 6px; text-align: left; vertical-align: top; }
   th { background: #f0f0f0; font-size: 11px; }
@@ -115,8 +236,11 @@ function buildDossierHtml(result: AnalysisResponse, query: string): string {
     <div class="kpi"><span>${routing.local_calls}</span>Local (Ollama)</div>
     <div class="kpi"><span>${result.duration_seconds.toFixed(2)}s</span>Latency</div>
   </div>
+  <div class="muted" style="margin-top: 6px;">Symbolic agents: ${
+    routing.agents_symbolic?.length ? escapeHtml(routing.agents_symbolic.join(", ")) : "none this run"
+  }</div>
   <h2>Executive brief</h2>
-  <div class="brief">${escapeHtml(result.final_brief || "No brief generated.")}</div>
+  <div class="brief">${markdownToHtml(result.final_brief)}</div>
   <h2>Flagged studies and signals (${result.signals.length})</h2>
   <table>
     <thead><tr><th>NCT ID</th><th>Agent</th><th>Signal</th><th>Conf.</th><th>Statutory citation</th><th>Summary</th></tr></thead>
@@ -170,6 +294,7 @@ export function AuditConsole() {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const [error, setError] = useState<{ message: string; isTimeout: boolean } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [waking, setWaking] = useState(false);
   const startRef = useRef<number>(0);
 
@@ -234,16 +359,43 @@ export function AuditConsole() {
 
   function handleExportPdf() {
     if (!result) return;
-    const reportWindow = window.open("", "_blank");
-    if (!reportWindow) {
-      setError({ message: "Allow pop-ups to open the print view of the dossier.", isTimeout: false });
+    setExportError(null);
+
+    // A hidden iframe prints the dossier, so no pop-up window is needed.
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const frameDocument = iframe.contentWindow?.document;
+    if (!frameDocument) {
+      iframe.remove();
+      setExportError("Could not open the print view. Use the JSON export instead.");
       return;
     }
-    reportWindow.document.write(buildDossierHtml(result, task.trim()));
-    reportWindow.document.close();
-    setTimeout(() => {
-      reportWindow.focus();
-      reportWindow.print();
+
+    frameDocument.open();
+    frameDocument.write(buildDossierHtml(result, task.trim()));
+    frameDocument.close();
+
+    window.setTimeout(() => {
+      const frameWindow = iframe.contentWindow;
+      try {
+        frameWindow?.focus();
+        frameWindow?.print();
+      } catch {
+        setExportError("Could not open the print dialog. Use the JSON export instead.");
+        iframe.remove();
+        return;
+      }
+      // Keep the frame until the print view closes, then remove it.
+      frameWindow?.addEventListener("afterprint", () => iframe.remove(), { once: true });
+      window.setTimeout(() => iframe.remove(), 60_000);
     }, 300);
   }
 
@@ -257,7 +409,8 @@ export function AuditConsole() {
     anchor.href = url;
     anchor.download = `trialguard-dossier-${result.run_id.slice(0, 8)}.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    // Revoke after the download starts, not before.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const routing = result?.routing_metrics;
@@ -310,6 +463,9 @@ export function AuditConsole() {
                     size="sm"
                     disabled={running}
                     onClick={() => setTask(preset)}
+                    className="max-w-full text-left"
+                    // Long preset text must wrap on a narrow screen.
+                    style={{ height: "auto", whiteSpace: "normal", flexShrink: 1 }}
                   >
                     {preset}
                   </Button>
@@ -395,8 +551,30 @@ export function AuditConsole() {
         </Alert>
       )}
 
+      {exportError && (
+        <Alert variant="destructive">
+          <AlertTriangle />
+          <AlertTitle>Export failed</AlertTitle>
+          <AlertDescription>{exportError}</AlertDescription>
+        </Alert>
+      )}
+
       {result && (
         <>
+          {(result.agent_errors?.length ?? 0) > 0 && (
+            <Alert>
+              <AlertTriangle />
+              <AlertTitle>This run is partial</AlertTitle>
+              <AlertDescription>
+                <ul className="list-disc pl-4">
+                  {result.agent_errors?.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <RoutingKpi
               label="Local Calls (Ollama)"
@@ -454,7 +632,10 @@ export function AuditConsole() {
                 {result.total_signals} signals found · {result.signals_requiring_review} sent to human review ·{" "}
                 {result.statutory_framework}
               </CardDescription>
-              <CardAction className="flex items-center gap-2">
+            </CardHeader>
+            <CardContent>
+              {/* Below the header, so a narrow screen keeps the text readable. */}
+              <div className="mb-3 flex flex-wrap justify-end gap-2">
                 <Button variant="outline" size="sm" onClick={handleExportJson}>
                   <FileJson data-icon="inline-start" />
                   JSON
@@ -463,11 +644,9 @@ export function AuditConsole() {
                   <Download data-icon="inline-start" />
                   Export Dossier (PDF)
                 </Button>
-              </CardAction>
-            </CardHeader>
-            <CardContent>
-              <div className="bg-muted/40 rounded-lg border p-4 text-sm leading-relaxed whitespace-pre-wrap">
-                {result.final_brief || "No brief generated."}
+              </div>
+              <div className="bg-muted/40 rounded-lg border p-4 text-sm leading-relaxed">
+                {result.final_brief ? <BriefMarkdown text={result.final_brief} /> : "No brief generated."}
               </div>
             </CardContent>
           </Card>

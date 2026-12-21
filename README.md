@@ -61,7 +61,7 @@ The whole stack runs at ₹0 using free tiers.
 | Backend | Render (Free Web Service) | FastAPI + LangGraph API, binds `${PORT:-8000}` |
 | Database | Supabase (Free Tier), PostgreSQL + pgvector | Studies, signals, review queue, memory |
 | Keep-alive | GitHub Actions | Pings Supabase every 3 days so the free project does not pause |
-| Cloud reasoning | Gemini 2.5 Flash (Free Tier) | Selective cloud reasoning + 0-LLM symbolic tier |
+| Cloud reasoning | Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`, Free Tier) | Selective cloud reasoning + 0-LLM symbolic tier |
 
 | Link | URL |
 |---|---|

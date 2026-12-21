@@ -16,10 +16,34 @@ from config.logging_config import setup_logging
 logger = setup_logging(__name__)
 router = APIRouter()
 
+# Cached answer to "does signals have a run_id column?". None = not checked.
+_HAS_RUN_ID_COLUMN: bool | None = None
+
 
 async def _get_signal_pool():
     """Returns the one shared asyncpg pool for signal queries."""
     return await get_pool()
+
+
+async def _has_run_id_column(conn) -> bool:
+    """True when the optional signals.run_id column exists.
+
+    The column lets the registry group repeated runs on the same study.
+    An older database without the column still works; run_id is null.
+    """
+    global _HAS_RUN_ID_COLUMN
+    if _HAS_RUN_ID_COLUMN is None:
+        _HAS_RUN_ID_COLUMN = bool(
+            await conn.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_name = 'signals' AND column_name = 'run_id'
+                )
+                """
+            )
+        )
+    return _HAS_RUN_ID_COLUMN
 
 
 @router.get(
@@ -45,6 +69,8 @@ async def list_signals(
     pool = await _get_signal_pool()
 
     async with pool.acquire() as conn:
+
+        run_id_select = "run_id" if await _has_run_id_column(conn) else "NULL::text AS run_id"
 
         # Build query dynamically based on which filters were provided
         conditions = []
@@ -73,7 +99,7 @@ async def list_signals(
         params.append(limit)
         query = f"""
             SELECT signal_id, nct_id, agent, signal_type,
-                   summary, confidence, status,
+                   summary, confidence, status, {run_id_select},
                    created_at::text as created_at
             FROM signals
             {where_clause}
@@ -98,10 +124,11 @@ async def get_signal(signal_id: str):
     pool = await _get_signal_pool()
 
     async with pool.acquire() as conn:
+        run_id_select = "run_id" if await _has_run_id_column(conn) else "NULL::text AS run_id"
         row = await conn.fetchrow(
-            """
+            f"""
             SELECT signal_id, nct_id, agent, signal_type,
-                   summary, evidence, confidence, status,
+                   summary, evidence, confidence, status, {run_id_select},
                    created_at::text as created_at
             FROM signals
             WHERE signal_id = $1

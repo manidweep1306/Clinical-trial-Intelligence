@@ -99,6 +99,9 @@ def _cache_put(key: str, response: AnalysisResponse) -> None:
     if response.used_fallback or response.provider_used == "deterministic_fallback":
         # Never cache a degraded brief.
         return
+    if response.agent_errors:
+        # A partial run must not pin the demo to an incomplete brief.
+        return
     _analysis_cache[key] = (time.time(), response)
     _analysis_cache.move_to_end(key)
     while len(_analysis_cache) > _ANALYSIS_CACHE_MAX_ENTRIES:
@@ -196,6 +199,8 @@ async def run_analysis(
             "run_id":      run_id,
             "error_log":   [],
             "literature_notes": [],
+            "agent_errors": [],
+            "warnings":    [],
         }
         # Build the initial state dict that gets passed to the first node.
         # Every field in MosaicState must have an initial value here.
@@ -213,6 +218,10 @@ async def run_analysis(
         processed_signals = []
 
         for signal in signals:
+            # Tag every signal with the run that produced it. Repeated runs
+            # on the same study then show as separate batches, not as
+            # accidental duplicates in the Signals Registry.
+            signal = {**signal, "run_id": run_id}
             # Route each signal through the HITL gate.
             # High confidence → saved directly to signals table.
             # Low confidence → sent to review queue.
@@ -280,6 +289,8 @@ async def run_analysis(
             duration_seconds=duration,
             routing_metrics=routing_metrics,
             signals=response_signals,
+            agent_errors=list(result.get("agent_errors") or result.get("error_log") or []),
+            warnings=list(result.get("warnings") or []),
             provider_used=routing_metrics.get("provider_used", "none"),
             used_fallback=bool(routing_metrics.get("used_fallback", False)),
         )
