@@ -7,7 +7,7 @@ import { AlertTriangle, Binary, Clock, Cloud, Cpu, Download, FileJson, FileText,
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -409,7 +409,8 @@ export function AuditConsole() {
     anchor.href = url;
     anchor.download = `trialguard-dossier-${result.run_id.slice(0, 8)}.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    // Revoke after the download starts, not before.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const routing = result?.routing_metrics;
@@ -462,6 +463,9 @@ export function AuditConsole() {
                     size="sm"
                     disabled={running}
                     onClick={() => setTask(preset)}
+                    className="max-w-full text-left"
+                    // Long preset text must wrap on a narrow screen.
+                    style={{ height: "auto", whiteSpace: "normal", flexShrink: 1 }}
                   >
                     {preset}
                   </Button>
@@ -628,7 +632,10 @@ export function AuditConsole() {
                 {result.total_signals} signals found · {result.signals_requiring_review} sent to human review ·{" "}
                 {result.statutory_framework}
               </CardDescription>
-              <CardAction className="flex items-center gap-2">
+            </CardHeader>
+            <CardContent>
+              {/* Below the header, so a narrow screen keeps the text readable. */}
+              <div className="mb-3 flex flex-wrap justify-end gap-2">
                 <Button variant="outline" size="sm" onClick={handleExportJson}>
                   <FileJson data-icon="inline-start" />
                   JSON
@@ -637,9 +644,7 @@ export function AuditConsole() {
                   <Download data-icon="inline-start" />
                   Export Dossier (PDF)
                 </Button>
-              </CardAction>
-            </CardHeader>
-            <CardContent>
+              </div>
               <div className="bg-muted/40 rounded-lg border p-4 text-sm leading-relaxed">
                 {result.final_brief ? <BriefMarkdown text={result.final_brief} /> : "No brief generated."}
               </div>
