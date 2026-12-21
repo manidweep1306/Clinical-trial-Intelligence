@@ -108,7 +108,8 @@ class Settings(BaseSettings):
         ),
     )
 
-gemini_chat_model: str = Field(default="gemini-3.5-flash-lite")
+    gemini_chat_model: str = Field(default="gemini-3.5-flash-lite")
+
     # ── GROQ FAILOVER ─────────────────────────────────────────
 
     groq_api_key: str = Field(
