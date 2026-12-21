@@ -198,12 +198,13 @@ async def supervisor_compile(state: MosaicState) -> dict:
     framework        = jurisdiction_config(jurisdiction)
 
     # Per-agent errors are written to error_log by each specialist.
-    # Warnings are non-fatal notes, such as a skipped literature check.
+    # Literature notes and other non-fatal notes are reported as warnings.
     agent_errors = list(dict.fromkeys(
         str(item) for item in (state.get("error_log") or []) if item
     ))
     warnings = list(dict.fromkeys(
-        str(item) for item in (state.get("warnings") or []) if item
+        list(literature_notes)
+        + [str(item) for item in (state.get("warnings") or []) if item]
     ))
 
     logger.info(
@@ -217,30 +218,28 @@ async def supervisor_compile(state: MosaicState) -> dict:
         # No signals found by any agent. Only a clean run may say that no
         # signals were detected. A run with agent errors is partial.
         logger.info("No signals found — returning summary brief")
+        intro = (
+            f"**STATUTORY FRAMEWORK:** {framework['label']} "
+            f"({framework['citation']}).\n\n**EXECUTIVE SUMMARY:** "
+        )
         if agent_errors:
-            summary = (
-                f"**STATUTORY FRAMEWORK:** {framework['label']} "
-                f"({framework['citation']}).\n\n"
-                "**EXECUTIVE SUMMARY:** Analysis incomplete. "
-                f"{len(agent_errors)} specialist agent(s) failed during this "
-                "run, so the absence of signals is not evidence of a clean "
-                f"result under {framework['short']}. Read the pipeline health "
-                "section before you rely on this brief."
+            summary = intro + (
+                f"Analysis incomplete. {len(agent_errors)} specialist agent(s) "
+                "failed during this run, so the absence of signals is not "
+                f"evidence of a clean result under {framework['short']}. Read "
+                "the pipeline health section before you rely on this brief."
             )
         else:
-            summary = (
-                f"**STATUTORY FRAMEWORK:** {framework['label']} "
-                f"({framework['citation']}).\n\n"
-                "**EXECUTIVE SUMMARY:** Analysis complete. "
-                "No significant research integrity signals were detected "
-                f"for the specified task and study set under "
+            summary = intro + (
+                "Analysis complete. No significant research integrity signals "
+                f"were detected for the specified task and study set under "
                 f"{framework['short']}."
             )
         health = _pipeline_health_section(agent_errors, warnings)
         if health:
             summary = summary.rstrip() + "\n\n" + health
         return {
-            "final_brief":      _with_literature_notes(summary, literature_notes),
+            "final_brief":      summary,
             "run_complete":     True,
             "total_signals":    0,
             "agent_errors":     agent_errors,
@@ -378,7 +377,7 @@ Please compile the final intelligence brief now.
         final_brief = final_brief.rstrip() + "\n\n" + health
 
     return {
-        "final_brief":              _with_literature_notes(final_brief, literature_notes),
+        "final_brief":              final_brief,
         # The complete intelligence brief — returned to the API caller.
 
         "run_complete":             True,
@@ -396,17 +395,6 @@ Please compile the final intelligence brief now.
         "warnings":                 warnings,
         # Non-fatal notes for the same run.
     }
-
-
-##############################################################################
-# PRIVATE HELPER: _with_literature_notes
-##############################################################################
-
-def _with_literature_notes(brief: str, notes: list[str]) -> str:
-    """Append any skipped-check notes to the end of the brief."""
-    if not notes:
-        return brief
-    return brief.rstrip() + "\n\n**LITERATURE CHECK:** " + " ".join(notes)
 
 
 ##############################################################################

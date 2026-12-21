@@ -41,6 +41,11 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+// Show the signal citation when present, else the run framework.
+function signalCitation(citation: string | undefined, jurisdiction: string): string {
+  return citation?.trim() ? citation : frameworkLabel(jurisdiction);
+}
+
 // Small Markdown renderer for briefs. It covers the syntax the agents
 // produce: bold, headings and lists. No new dependency is added.
 function inlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
@@ -181,7 +186,7 @@ function buildDossierHtml(result: AnalysisResponse, query: string): string {
         <td>${escapeHtml(agentLabel(signal.agent))}</td>
         <td>${escapeHtml(signal.signal_type)}</td>
         <td class="num">${signal.confidence.toFixed(2)}</td>
-        <td>${escapeHtml(signal.statutory_citation || frameworkLabel(result.jurisdiction))}</td>
+        <td>${escapeHtml(signalCitation(signal.statutory_citation, result.jurisdiction))}</td>
         <td>${escapeHtml(signal.summary)}</td>
       </tr>`,
         )
@@ -379,14 +384,18 @@ export function AuditConsole() {
     frameDocument.close();
 
     window.setTimeout(() => {
+      const frameWindow = iframe.contentWindow;
       try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
+        frameWindow?.focus();
+        frameWindow?.print();
       } catch {
         setExportError("Could not open the print dialog. Use the JSON export instead.");
-      } finally {
-        window.setTimeout(() => iframe.remove(), 1500);
+        iframe.remove();
+        return;
       }
+      // Keep the frame until the print view closes, then remove it.
+      frameWindow?.addEventListener("afterprint", () => iframe.remove(), { once: true });
+      window.setTimeout(() => iframe.remove(), 60_000);
     }, 300);
   }
 

@@ -345,7 +345,6 @@ def _is_transient_error(error: Exception) -> bool:
             "UNAVAILABLE",
             "OVERLOADED",
             "HIGH DEMAND",
-            "SERVICE UNAVAILABLE",
             "TRY AGAIN",
             "DEADLINE_EXCEEDED",
             "TIMED OUT",
