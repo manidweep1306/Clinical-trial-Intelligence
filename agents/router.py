@@ -267,8 +267,12 @@ def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
         + len(skipped) * ESTIMATED_CLOUD_CALLS_PER_AGENT
     )
     provider_used = metrics.provider_used or "none"
+    # Which activated agents really ran on the deterministic rules this run.
+    # The frontend reads this list, so it never has to guess.
+    agents_symbolic = [name for name in activated if should_use_symbolic(name)]
     return {
         "agents_activated": activated,
+        "agents_symbolic": agents_symbolic,
         "agents_skipped": skipped,
         "local_calls": metrics.local_calls,
         "cloud_calls": metrics.cloud_calls,

@@ -130,6 +130,12 @@ export function OverviewDashboard() {
   const details = health?.details ?? {};
   const healthy = health?.status === "healthy" && health?.database === "connected";
 
+  // Demo runs repeat the same studies, so rows and distinct studies differ.
+  const distinctNctCount = useMemo(
+    () => new Set(signals.map((signal) => signal.nct_id)).size,
+    [signals],
+  );
+
   return (
     <div className="flex flex-col gap-4 md:gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -216,7 +222,9 @@ export function OverviewDashboard() {
         <Card className="xl:col-span-8">
           <CardHeader>
             <CardTitle className="text-base">Signal breakdown by agent and severity</CardTitle>
-            <CardDescription>Based on the most recent {signals.length} signals.</CardDescription>
+            <CardDescription>
+              Based on the most recent {signals.length} signal rows ({distinctNctCount} distinct NCT IDs).
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -275,10 +283,13 @@ export function OverviewDashboard() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Recent signals</CardTitle>
-          <CardDescription>Newest signals returned by GET /api/v1/signals?limit=50.</CardDescription>
+          <CardDescription>
+            Newest signals returned by GET /api/v1/signals?limit=50. {distinctNctCount} distinct NCT IDs in
+            these {signals.length} rows; repeated runs on the same studies add rows.
+          </CardDescription>
           <CardAction>
             <Badge variant="outline" className="tabular-nums">
-              {signals.length} signals
+              {distinctNctCount} NCTs · {signals.length} rows
             </Badge>
           </CardAction>
         </CardHeader>

@@ -262,9 +262,11 @@ slashes are stripped, so either form works.
    `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
    `GEMINI_API_KEYS` is a comma-separated pool. If it is unset the app
    accepts `GEMINI_API_KEY` or `GOOGLE_API_KEY` as a single key.
-4. Set `CORS_ORIGINS` to the Vercel URL, for example
-   `https://clinical-trial-intelligence-fronten.vercel.app`. Wildcards such
-   as `https://*.vercel.app` are supported, and `*` allows every origin.
+4. Set `CORS_ORIGINS` to the exact deployed origin, or a comma-separated
+   list of exact origins, for example:
+   `CORS_ORIGINS=http://localhost:3000,https://clinical-trial-intelligence-fronten.vercel.app`
+   Only exact origins are accepted. Wildcards such as `https://*.vercel.app`
+   or `*` are not supported.
 
 `.dockerignore` keeps `.venv`, `frontend/`, `.git`, `docs/`, `__pycache__`
 and `.env` out of the image.
@@ -272,7 +274,7 @@ and `.env` out of the image.
 Local image check:
 
 ```bash
-docker build -t mosaic-api .
+docker build -t trialguard-api .
 docker run --rm -p 8000:8000 --env-file .env trialguard-api
 ```
 
@@ -316,6 +318,7 @@ Example:
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/v1/analyze \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TRIALGUARD_API_TOKEN" \
   -d '{"task": "Find completed trials with missing results", "max_studies": 2, "jurisdiction": "IN_NDCTR_2019"}' \
   | python -m json.tool
 ```

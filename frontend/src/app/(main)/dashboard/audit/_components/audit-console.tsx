@@ -261,6 +261,8 @@ export function AuditConsole() {
   }
 
   const routing = result?.routing_metrics;
+  // The backend lists the agents that really ran on the symbolic tier.
+  const symbolicAgents = new Set(routing?.agents_symbolic ?? []);
   const auditedFramework = result ? frameworkLabel(result.jurisdiction) : frameworkLabel(jurisdiction);
 
   return (
@@ -473,26 +475,28 @@ export function AuditConsole() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Agents activated</CardTitle>
-              <CardDescription>Local agents run on Ollama. Cloud agents run on Gemini.</CardDescription>
+              <CardDescription>
+                Local agents run on Ollama. Cloud agents run on Gemini (Groq on failover). Symbolic agents
+                run on deterministic rules with no LLM call.
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               {result.agents_activated.length === 0 ? (
                 <p className="text-muted-foreground text-sm">No agents were activated for this run.</p>
               ) : (
                 result.agents_activated.map((agent) => {
-                  const isLocal = LOCAL_TIER_AGENTS.has(agent);
+                  const isSymbolic = symbolicAgents.has(agent);
+                  const isLocal = !isSymbolic && LOCAL_TIER_AGENTS.has(agent);
+                  const badgeLabel = isSymbolic ? "Symbolic (0-LLM)" : isLocal ? "Local" : "Cloud";
+                  const badgeClass = isSymbolic
+                    ? "rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
+                    : isLocal
+                      ? "rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300"
+                      : "rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300";
                   return (
                     <Badge key={agent} variant="outline" className="gap-2 py-1">
                       <span>{agentLabel(agent)}</span>
-                      <span
-                        className={
-                          isLocal
-                            ? "rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300"
-                            : "rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300"
-                        }
-                      >
-                        {isLocal ? "Local" : "Cloud"}
-                      </span>
+                      <span className={badgeClass}>{badgeLabel}</span>
                     </Badge>
                   );
                 })
