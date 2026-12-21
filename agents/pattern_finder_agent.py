@@ -78,7 +78,7 @@ async def pattern_finder_node(state: MosaicState) -> dict:
         procedures      = await _procedural.get_procedures(AGENT_NAME)
         procedures_text = "\n".join(f"- {r}" for r in procedures)
 
-        system_prompt = f"""You are the Pattern Finder Agent for MOSAIC.
+        system_prompt = f"""You are the Pattern Finder Agent for TrialGuard.
 
 YOUR MISSION:
 Detect research patterns that span multiple clinical trials —

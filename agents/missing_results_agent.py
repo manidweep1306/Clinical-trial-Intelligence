@@ -146,7 +146,7 @@ async def missing_results_node(state: MosaicState) -> dict:
     try:
         # ── STEP 1: LOAD REASONING PROCEDURES ──────────────────────────
         procedures = await _procedural.get_procedures(AGENT_NAME)
-        # Load all reasoning rules for this agent from Cloud SQL.
+        # Load all reasoning rules for this agent from Supabase Postgres.
         # This includes both default rules AND any rules learned
         # from human feedback via the HITL rejection loop.
         # Returns a list of plain English rule strings.
@@ -158,7 +158,7 @@ async def missing_results_node(state: MosaicState) -> dict:
         # GPT-4o reads these rules and applies them during analysis.
 
         # ── STEP 2: BUILD THE SYSTEM PROMPT ────────────────────────────
-        system_prompt = f"""You are the Missing Results Agent for MOSAIC —
+        system_prompt = f"""You are the Missing Results Agent for TrialGuard —
 a clinical trial research integrity intelligence system.
 
 YOUR MISSION:

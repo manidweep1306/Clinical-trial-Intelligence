@@ -15,6 +15,7 @@ from typing import Any
 import asyncpg
 
 from memory.procedural_store import ProceduralStore
+from config.database import get_pool
 from config.settings import settings
 from config.logging_config import setup_logging
 
@@ -49,16 +50,8 @@ class HITLGate:
     async def _ensure_pool(self) -> None:
         if self._pool is not None:
             return
-        self._pool = await asyncpg.create_pool(
-            host=settings.db_host,
-            port=settings.db_port,
-            database=settings.db_name,
-            user=settings.db_user,
-            password=settings.db_password,
-            min_size=1,
-            max_size=3,
-            statement_cache_size=0,
-        )
+        # Use the one shared pool from config/database.py.
+        self._pool = await get_pool()
 
     async def process_signal(self, signal: dict[str, Any]) -> dict[str, Any]:
         """
@@ -284,6 +277,5 @@ class HITLGate:
         return [dict(row) for row in rows]
 
     async def close(self) -> None:
-        if self._pool:
-            await self._pool.close()
-            self._pool = None
+        # The pool is shared and closed once by the app lifespan.
+        self._pool = None

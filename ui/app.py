@@ -1,4 +1,4 @@
-"""MOSAIC+ clinical trial integrity dashboard."""
+"""TrialGuard clinical trial integrity dashboard."""
 
 import html
 import os
@@ -64,7 +64,7 @@ def api_request(
         ) from error
     except httpx.RequestError as error:
         raise ApiError(
-            f"Cannot reach the MOSAIC API at {API_BASE_URL}. "
+            f"Cannot reach the TrialGuard API at {API_BASE_URL}. "
             "Check that the backend is running and the URL is correct."
         ) from error
 
@@ -755,7 +755,7 @@ def _render_institutional_memory() -> None:
 
 def main() -> None:
     st.set_page_config(
-        page_title="MOSAIC+ | Integrity Console",
+        page_title="TrialGuard | Integrity Console",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -775,7 +775,7 @@ def main() -> None:
         """
         <div class="masthead">
           <div>
-            <h1 class="brand">MOSAIC+</h1>
+            <h1 class="brand">TrialGuard</h1>
             <div class="brand-subtitle">Clinical Trial Integrity &amp; Compliance Auditing Console</div>
           </div>
         </div>

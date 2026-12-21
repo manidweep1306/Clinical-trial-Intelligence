@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 #   This file manages the SPONSOR KNOWLEDGE BASE — a growing collection
-#   of facts about every research sponsor MOSAIC has ever encountered.
+#   of facts about every research sponsor TrialGuard has ever encountered.
 #
 # WHAT IS SEMANTIC MEMORY — THE SIMPLE VERSION:
 #   Think of a credit rating agency like CIBIL in India or
@@ -12,13 +12,13 @@
 #   financial behaviour over years of transactions.
 #
 #   That is exactly what semantic memory does for sponsors.
-#   Every time MOSAIC analyses a study, it updates the sponsor's profile:
+#   Every time TrialGuard analyses a study, it updates the sponsor's profile:
 #     - Did they post results on time? → credibility goes UP
 #     - Did they miss results? → credibility goes DOWN
 #     - Did they switch outcomes? → broken promises count goes UP
 #     - Did they delay the trial silently? → average delay goes UP
 #
-#   Over time, MOSAIC builds a rich, data-driven picture of every
+#   Over time, TrialGuard builds a rich, data-driven picture of every
 #   sponsor's behaviour — not based on reputation, but on EVIDENCE.
 #
 # EPISODIC vs PROCEDURAL vs SEMANTIC — THE FULL PICTURE:
@@ -32,7 +32,7 @@
 #                "Novo Nordisk: 47 studies, credibility 0.82, 2 broken promises"
 #
 # WHERE SPONSOR PROFILES ARE STORED:
-#   In the existing "sponsor_profiles" table in Cloud SQL.
+#   In the existing "sponsor_profiles" table in Supabase Postgres.
 #   This table was created as part of our original schema —
 #   no new table creation needed for this file.
 #
@@ -72,6 +72,7 @@ from typing import Any
 # different types — str, int, float, datetime etc.
 
 from config.settings import settings
+from config.database import get_pool
 # Our centralised settings — reads all DB credentials from .env.
 
 from config.logging_config import setup_logging
@@ -83,7 +84,7 @@ logger = setup_logging(__name__)
 class SemanticStore:
     """
     Manages the sponsor knowledge base — credibility profiles
-    built up over time as MOSAIC analyses more studies.
+    built up over time as TrialGuard analyses more studies.
 
     Each sponsor gets ONE profile row in the sponsor_profiles table.
     That row is updated (never replaced) every time new information
@@ -133,28 +134,10 @@ class SemanticStore:
             # Pool already open — nothing to do.
             return
 
-        self._pool = await asyncpg.create_pool(
-            host=settings.db_host,
-            port=settings.db_port,
-            database=settings.db_name,
-            user=settings.db_user,
-            password=settings.db_password,
+        # Use the one shared pool from config/database.py.
+        self._pool = await get_pool()
 
-            min_size=1,
-            # Keep 1 connection always open.
-            # Semantic store is called after every study analysis,
-            # so there is always at least one active call during a run.
-
-            max_size=3,
-            statement_cache_size=0,
-            # Allow up to 3 simultaneous connections.
-            # statement_cache_size=0 is required for Supabase
-            # Transaction Mode (PgBouncer).
-            # The Track Record agent runs in parallel with other agents,
-            # so multiple sponsor profile updates can happen at once.
-        )
-
-        logger.info("SemanticStore pool created")
+        logger.info("SemanticStore using the shared pool")
 
     # ──────────────────────────────────────────────────────────
     # CORE METHOD: get_sponsor_profile
@@ -689,7 +672,6 @@ class SemanticStore:
         Call this when the application shuts down.
         """
 
-        if self._pool:
-            await self._pool.close()
-            self._pool = None
-            logger.info("SemanticStore pool closed")
+        # The pool is shared and closed once by the app lifespan.
+        self._pool = None
+        logger.info("SemanticStore released the shared pool")

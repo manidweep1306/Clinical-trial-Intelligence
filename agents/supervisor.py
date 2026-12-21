@@ -2,7 +2,7 @@
 # agents/supervisor.py
 #
 # PURPOSE:
-#   The Supervisor is the ORCHESTRATOR of the entire MOSAIC agent graph.
+#   The Supervisor is the ORCHESTRATOR of the entire TrialGuard agent graph.
 #   It has two jobs and two jobs only:
 #
 #   Job 1 — ROUTE (supervisor_route):
@@ -78,7 +78,7 @@ llm = get_llm_for_agent("supervisor")
 
 async def supervisor_route(state: MosaicState) -> dict:
     """
-    The entry point of every MOSAIC analysis run.
+    The entry point of every TrialGuard analysis run.
 
     WHAT THIS FUNCTION DOES:
     1. Generates a unique run ID for this analysis session
@@ -187,6 +187,7 @@ async def supervisor_compile(state: MosaicState) -> dict:
     """
 
     signals          = state.get("signals", [])
+    literature_notes = list(dict.fromkeys(state.get("literature_notes", []) or []))
     agents_activated = state.get("agents_activated", [])
     task             = state.get("task", "")
     jurisdiction     = state.get("jurisdiction") or "US_FDAAA_801"
@@ -203,13 +204,14 @@ async def supervisor_compile(state: MosaicState) -> dict:
         # This can happen when the task finds no issues in the data.
         logger.info("No signals found — returning clean brief")
         return {
-            "final_brief":  (
+            "final_brief":  _with_literature_notes(
                 f"**STATUTORY FRAMEWORK:** {framework['label']} "
                 f"({framework['citation']}).\n\n"
                 "**EXECUTIVE SUMMARY:** Analysis complete. "
                 "No significant research integrity signals were detected "
                 f"for the specified task and study set under "
-                f"{framework['short']}."
+                f"{framework['short']}.",
+                literature_notes,
             ),
             "run_complete":     True,
         }
@@ -239,7 +241,7 @@ async def supervisor_compile(state: MosaicState) -> dict:
     # Explained in detail below in _format_signals_for_llm.
 
     # ── BUILD THE PROMPT FOR GPT-4o ───────────────────────────────────────
-    system_prompt = f"""You are the Chief Intelligence Officer of MOSAIC —
+    system_prompt = f"""You are the Chief Intelligence Officer of TrialGuard —
 a clinical trial research integrity system. Your job is to compile
 a professional executive intelligence brief from the signals generated
 by specialist AI agents.
@@ -318,7 +320,7 @@ Please compile the final intelligence brief now.
         # data without using GPT-4o — explained below.
 
     return {
-        "final_brief":              final_brief,
+        "final_brief":              _with_literature_notes(final_brief, literature_notes),
         # The complete intelligence brief — returned to the API caller.
 
         "run_complete":             True,
@@ -331,6 +333,17 @@ Please compile the final intelligence brief now.
         # How many signals went to the human review queue.
 
     }
+
+
+##############################################################################
+# PRIVATE HELPER: _with_literature_notes
+##############################################################################
+
+def _with_literature_notes(brief: str, notes: list[str]) -> str:
+    """Append any skipped-check notes to the end of the brief."""
+    if not notes:
+        return brief
+    return brief.rstrip() + "\n\n**LITERATURE CHECK:** " + " ".join(notes)
 
 
 ##############################################################################

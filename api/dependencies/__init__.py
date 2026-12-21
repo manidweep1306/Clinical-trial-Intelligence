@@ -48,6 +48,7 @@ from memory.episodic_store import EpisodicStore
 from memory.procedural_store import ProceduralStore
 from memory.semantic_store import SemanticStore
 from graph.graph_builder import mosaic_graph
+from api.dependencies.auth import require_api_token
 # Import the pre-compiled MOSAIC graph from graph_builder.py.
 # mosaic_graph was built ONCE at module import time.
 # We expose it through a dependency so endpoints can access it cleanly.

@@ -284,7 +284,7 @@ def write_report(
             f"- Wall time: {llm.get('wall_time', 0)} s",
         ]
     if llm.get("error"):
-        lines.append(f"- Note: {llm['error']}")
+        lines.append(f"- Note: {llm.get('error', 'unknown')}")
     if llm.get("tail"):
         lines += ["", "```", *llm["tail"], "```"]
 

@@ -2,7 +2,7 @@
 # processing/vector_store.py
 #
 # PURPOSE:
-#   This file saves EmbeddedChunks into Cloud SQL's chunks table
+#   This file saves EmbeddedChunks into Supabase Postgres's chunks table
 #   and provides semantic search — finding chunks by MEANING
 #   rather than by keyword.
 #
@@ -14,7 +14,7 @@
 #
 # HOW SEMANTIC SEARCH WORKS HERE — STEP BY STEP:
 #   1. The agent's question gets converted to 1536 numbers (embedder.py)
-#   2. This file sends those 1536 numbers to Cloud SQL
+#   2. This file sends those 1536 numbers to Supabase Postgres
 #   3. pgvector compares them against every chunk's 1536 numbers
 #   4. The chunks whose numbers are CLOSEST get returned
 #   5. "Closest" is measured using cosine similarity — the <=> operator
@@ -70,6 +70,7 @@ from processing.embedder import EmbeddedChunk
 # EmbeddedChunk is our input — chunks with embeddings attached.
 
 from config.settings import settings
+from config.database import get_pool
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
@@ -88,7 +89,7 @@ POOL_MIN_SIZE = 1
 POOL_MAX_SIZE = 3
 # Maximum number of connections allowed at the same time.
 # More connections = more parallelism but more DB memory usage.
-# 10 is a safe ceiling for our db-f1-micro Cloud SQL instance.
+# 10 is a safe ceiling for our db-f1-micro Supabase Postgres instance.
 
 TOP_K_DEFAULT = 5
 # Default number of similar chunks to return per search query.
@@ -102,7 +103,7 @@ TOP_K_DEFAULT = 5
 
 class VectorStore:
     """
-    Saves EmbeddedChunks to Cloud SQL and enables semantic search
+    Saves EmbeddedChunks to Supabase Postgres and enables semantic search
     over them using pgvector's cosine similarity operator.
 
     LIFECYCLE — always follow this order:
@@ -143,48 +144,21 @@ class VectorStore:
         pgvector codec so Python can read and write VECTOR columns.
 
         MUST be called before any other method.
-        This is where we actually connect to Cloud SQL.
+        This is where we actually connect to Supabase Postgres.
         """
 
         logger.info(
-            f"Connecting to Cloud SQL | "
+            f"Connecting to Supabase Postgres | "
             f"host={settings.db_host} | "
             f"database={settings.db_name}"
         )
 
-        self._pool = await asyncpg.create_pool(
-            host=settings.db_host,
-            # The Cloud SQL IP address from .env.
-            # Local: "34.133.55.17" (public IP)
-            # Cloud Run: "/cloudsql/project:region:instance" (Unix socket)
+        # Use the one shared pool from config/database.py. Its init
+        # callback already registers the pgvector codec on every new
+        # connection, so the store no longer builds its own pool.
+        self._pool = await get_pool()
 
-            port=int(settings.db_port),
-            # Port 5432 — standard PostgreSQL port.
-            # We cast to int because settings.db_port is stored as str.
-
-            database=settings.db_name,
-            # "clinical_trial_db" — the database we created.
-
-            user=settings.db_user,
-            # "mosaic_user" — the user we created.
-
-            password=settings.db_password,
-            # The password from .env — never hardcoded.
-
-            min_size=POOL_MIN_SIZE,
-            max_size=POOL_MAX_SIZE,
-            statement_cache_size=0,
-            # Keep between 1 and 3 connections in the pool.
-            # statement_cache_size=0 is required for Supabase
-            # Transaction Mode (PgBouncer).
-
-            init=self._init_connection,
-            # This is the KEY parameter — explained in detail below.
-            # init= means: "run this function on EVERY new connection
-            # the pool creates." We use it to register our pgvector codec.
-        )
-
-        logger.info("Connection pool created successfully")
+        logger.info("VectorStore using the shared pool")
 
     async def connect(self) -> None:
         """Lazily creates the pool if it does not exist yet."""
@@ -247,14 +221,14 @@ class VectorStore:
         """
         Gracefully closes all database connections in the pool.
         Always call this when you are done with the VectorStore.
-        Leaving connections open wastes Cloud SQL resources.
+        Leaving connections open wastes Supabase Postgres resources.
         """
 
-        if self._pool:
-            await self._pool.close()
-            logger.info("Connection pool closed")
+        # The pool is shared and closed once by the app lifespan.
+        self._pool = None
+        logger.info("VectorStore released the shared pool")
 
-    # ── SAVE EMBEDDED CHUNKS TO CLOUD SQL ─────────────────────
+    # ── SAVE EMBEDDED CHUNKS TO SUPABASE POSTGRES ─────────────
 
     async def save_embedded_chunks(
         self,
@@ -451,7 +425,7 @@ class VectorStore:
 
         This is the method every agent calls when it needs context.
         It is the bridge between a natural language question and
-        the relevant chunks stored in Cloud SQL.
+        the relevant chunks stored in Supabase Postgres.
 
         Args:
             query_embedding:  The search query as 1536 numbers.

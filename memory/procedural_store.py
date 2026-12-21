@@ -2,7 +2,7 @@
 # memory/procedural_store.py
 #
 # PURPOSE:
-#   This file gives MOSAIC agents the ability to learn HOW to reason
+#   This file gives TrialGuard agents the ability to learn HOW to reason
 #   better over time — based on feedback from human reviewers.
 #
 # WHAT IS PROCEDURAL MEMORY — THE SIMPLE VERSION:
@@ -44,10 +44,10 @@
 #   6. It applies the new rule and correctly skips terminated trials
 #
 #   ONE human correction → agent reasons differently FOREVER after.
-#   This is the learning loop that makes MOSAIC smarter over time.
+#   This is the learning loop that makes TrialGuard smarter over time.
 #
 # WHERE PROCEDURES ARE STORED:
-#   In Cloud SQL, in the "procedures" table.
+#   In Supabase Postgres, in the "procedures" table.
 #   This table needs to be created — SQL is provided below.
 #
 # SHOULD YOU RUN THIS FILE DIRECTLY?
@@ -70,6 +70,7 @@ from datetime import datetime
 # so we can track how the agent's reasoning has evolved over time.
 
 from config.settings import settings
+from config.database import get_pool
 # Our centralised settings — DB credentials from .env file.
 
 from config.logging_config import setup_logging
@@ -82,7 +83,7 @@ logger = setup_logging(__name__)
 ##############################################################################
 # BEFORE USING THIS FILE — CREATE THE PROCEDURES TABLE
 #
-# Connect to Cloud SQL and run this SQL:
+# Connect to Supabase Postgres and run this SQL:
 #
 # CREATE TABLE IF NOT EXISTS procedures (
 #     procedure_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -303,25 +304,10 @@ class ProceduralStore:
             # Pool already exists — nothing to do, return immediately.
             return
 
-        self._pool = await asyncpg.create_pool(
-            host=settings.db_host,
-            port=settings.db_port,
-            database=settings.db_name,
-            user=settings.db_user,
-            password=settings.db_password,
-            min_size=1,
-            # Keep 1 connection always open — agents load procedures
-            # at the start of every run so there is always at least
-            # one call. Having 1 ready avoids connection setup latency.
-            max_size=3,
-            statement_cache_size=0,
-            # statement_cache_size=0 is required for Supabase
-            # Transaction Mode (PgBouncer).
-            # Procedural memory calls are infrequent — one load per
-            # agent per run. 3 connections is more than enough.
-        )
+        # Use the one shared pool from config/database.py.
+        self._pool = await get_pool()
 
-        logger.info("ProceduralStore pool created")
+        logger.info("ProceduralStore using the shared pool")
 
     # ──────────────────────────────────────────────────────────
     # CORE METHOD: initialise_defaults
@@ -332,7 +318,7 @@ class ProceduralStore:
         Inserts the DEFAULT_RULES into the procedures table.
 
         WHEN IS THIS CALLED?
-        Once — when MOSAIC starts up for the very first time.
+        Once — when TrialGuard starts up for the very first time.
         After that, the rules are already in the database and
         this method safely skips any that already exist
         (using ON CONFLICT DO NOTHING).
@@ -531,7 +517,7 @@ class ProceduralStore:
         3. Avoid making the same mistake again
 
         One human correction → permanent change in agent behaviour.
-        This is what makes MOSAIC genuinely intelligent over time.
+        This is what makes TrialGuard genuinely intelligent over time.
 
         Args:
             agent_name:       Which agent to add the rule to.
@@ -691,13 +677,6 @@ class ProceduralStore:
         Call this when the application shuts down.
         """
 
-        if self._pool:
-            # Only close if the pool was actually created.
-            await self._pool.close()
-            # close() waits for active queries to finish,
-            # then closes all connections cleanly.
-
-            self._pool = None
-            # Reset to None — clean state after closing.
-
-            logger.info("ProceduralStore pool closed")
+        # The pool is shared and closed once by the app lifespan.
+        self._pool = None
+        logger.info("ProceduralStore released the shared pool")

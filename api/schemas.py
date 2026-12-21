@@ -170,6 +170,14 @@ class AnalysisResponse(BaseModel):
     duration_seconds:         float
     routing_metrics:          dict[str, Any]
     signals:                  list[dict[str, Any]] = Field(default_factory=list)
+
+    provider_used:            str = "none"
+    # Which provider answered: "gemini_key_1", "gemini_key_2", "groq",
+    # "ollama", "none", or "deterministic_fallback".
+
+    used_fallback:            bool = False
+    # True when every LLM provider failed and the deterministic brief was
+    # used instead.
     # How long the full analysis run took.
     # Useful for benchmarking and optimisation.
 

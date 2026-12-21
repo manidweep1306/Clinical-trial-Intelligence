@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { OverviewDashboard } from "./_components/overview-dashboard";
 
 export const metadata: Metadata = {
-  title: "Overview — MOSAIC+",
+  title: "Overview — TrialGuard",
   description: "Live system health, signal counts, and recent integrity signals.",
 };
 

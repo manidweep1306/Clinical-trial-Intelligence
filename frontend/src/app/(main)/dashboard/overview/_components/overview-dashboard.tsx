@@ -80,10 +80,14 @@ export function OverviewDashboard() {
   const [signals, setSignals] = useState<Signal[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [waking, setWaking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    // The free-tier backend sleeps after 15 minutes. If the first health
+    // call takes more than 3 seconds, say that it is waking.
+    const wakingTimer = setTimeout(() => setWaking(true), 3000);
     try {
       const [healthData, signalData] = await Promise.all([getHealth(), getSignals(50)]);
       setHealth(healthData);
@@ -91,6 +95,8 @@ export function OverviewDashboard() {
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      clearTimeout(wakingTimer);
+      setWaking(false);
       setLoading(false);
     }
   }, []);
@@ -130,7 +136,7 @@ export function OverviewDashboard() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
           <p className="text-muted-foreground text-sm">
-            Live system health, signal counts, and recent integrity signals from the MOSAIC+ API.
+            Live system health, signal counts, and recent integrity signals from the TrialGuard API.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -156,6 +162,16 @@ export function OverviewDashboard() {
           </Button>
         </div>
       </div>
+
+      {waking && !error && (
+        <Alert>
+          <AlertTriangle />
+          <AlertTitle>Waking up backend server (30–50s on free tier)...</AlertTitle>
+          <AlertDescription>
+            The Render free tier sleeps after 15 minutes of inactivity. The first request wakes it.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {error && (
         <Alert variant="destructive">

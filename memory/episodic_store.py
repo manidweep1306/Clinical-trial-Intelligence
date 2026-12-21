@@ -2,7 +2,7 @@
 # memory/episodic_store.py
 #
 # PURPOSE:
-#   This file gives MOSAIC the ability to REMEMBER what it found
+#   This file gives TrialGuard the ability to REMEMBER what it found
 #   in past analysis sessions — and search through those memories
 #   by meaning, not just by keyword.
 #
@@ -34,7 +34,7 @@
 #   99% of agent tutorials build agents that start fresh every time.
 #   No memory. No learning. No continuity. Amnesia on every run.
 #
-#   MOSAIC is different. Every agent run BUILDS on previous runs.
+#   TrialGuard is different. Every agent run BUILDS on previous runs.
 #   Before investigating, the agent asks: "what do I already know?"
 #   It searches its past episodes and uses that context.
 #   The system gets smarter every time it runs.
@@ -75,13 +75,14 @@ from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 import asyncpg
 # asyncpg is the fastest async PostgreSQL driver for Python.
-# It lets us talk to our Cloud SQL database using Python's
+# It lets us talk to our Supabase Postgres database using Python's
 # async/await pattern — non-blocking database calls.
 # We need raw asyncpg (instead of SQLAlchemy) because we need
 # to register a custom codec for pgvector's VECTOR type.
 # SQLAlchemy does not support VECTOR natively.
 
 from config.settings import settings
+from config.database import get_pool
 # Our centralised settings object — reads all values from .env.
 # We use it for:
 #   settings.db_host, db_port, db_name, db_user, db_password
@@ -101,7 +102,7 @@ logger = setup_logging(__name__)
 #
 # A class is a blueprint for creating objects.
 # EpisodicStore is a blueprint for an object that knows how to:
-#   - Connect to our Cloud SQL database
+#   - Connect to our Supabase Postgres database
 #   - Save agent reasoning sessions as episodes
 #   - Search through past episodes by meaning
 #   - Return recent episodes for the API
@@ -209,10 +210,10 @@ class EpisodicStore:
         tries to use it. This is called "lazy initialisation."
 
         WHY DO WE DO THIS?
-        When MOSAIC starts up, it imports many classes including
+        When TrialGuard starts up, it imports many classes including
         EpisodicStore. If we opened the database connection in
         __init__, every import would immediately try to connect
-        to Cloud SQL — even if that class is never actually used
+        to Supabase Postgres — even if that class is never actually used
         in that run. Lazy initialisation avoids wasted connections.
 
         This method is called at the START of every public method
@@ -230,61 +231,12 @@ class EpisodicStore:
         # If we get here, self._pool is None — pool does not exist yet.
         # Create it now.
 
-        self._pool = await asyncpg.create_pool(
-            # create_pool() creates a group of database connections
-            # that stay open and ready to use.
-            # We "await" it because connecting to the database is a
-            # network operation that takes time — await lets other
-            # async tasks run while we wait.
+        # Use the one shared pool from config/database.py.
+        # Its init callback already registers the pgvector codec, so the
+        # store does not create a pool of its own any more.
+        self._pool = await get_pool()
 
-            host=settings.db_host,
-            # The IP address of our Cloud SQL instance.
-            # Value from .env: "34.133.55.17"
-
-            port=settings.db_port,
-            # Which port PostgreSQL listens on.
-            # Value from .env: 5432 (standard PostgreSQL port)
-
-            database=settings.db_name,
-            # Which database inside the Cloud SQL instance to connect to.
-            # Value from .env: "clinical_trial_db"
-
-            user=settings.db_user,
-            # The database username.
-            # Value from .env: "mosaic_user"
-
-            password=settings.db_password,
-            # The database password.
-            # Value from .env: "YourNewSecurePassword123"
-            # Never hardcode passwords — always read from .env.
-
-            min_size=1,
-            # Keep at least 1 connection open at all times.
-            # This means the first query after startup does not
-            # have to wait for a new connection to be established.
-            # There is always at least one ready.
-
-            max_size=3,
-            statement_cache_size=0,
-            # Allow at most 3 simultaneous connections.
-            # statement_cache_size=0 is required for Supabase
-            # Transaction Mode (PgBouncer).
-            # EpisodicStore is called less frequently than VectorStore
-            # (agents check memory at the START of a session, not
-            # on every query), so 5 connections is more than enough.
-            # Using fewer connections also reduces Cloud SQL load.
-
-            init=self._init_connection,
-            # init= is a special asyncpg parameter.
-            # It tells asyncpg: "run this function on EVERY new
-            # connection you create before using it."
-            # We pass self._init_connection which registers our
-            # custom pgvector codec.
-            # Without this, asyncpg would not know how to read
-            # or write VECTOR columns and every query would fail.
-        )
-
-        logger.info("EpisodicStore pool created")
+        logger.info("EpisodicStore using the shared pool")
 
     # ──────────────────────────────────────────────────────────
     # WHAT IS A STATIC METHOD?
@@ -472,7 +424,7 @@ class EpisodicStore:
     ) -> str:
         # -> str means this method returns a string (the episode_id).
         """
-        Saves one agent reasoning session as an episode in Cloud SQL.
+        Saves one agent reasoning session as an episode in Supabase Postgres.
 
         WHAT HAPPENS INSIDE THIS METHOD:
         1. Makes sure the database connection is open
@@ -991,28 +943,14 @@ class EpisodicStore:
         Closes the connection pool and releases all connections.
 
         Call this when the application shuts down cleanly.
-        Without closing, connections may stay open on Cloud SQL
+        Without closing, connections may stay open on Supabase Postgres
         unnecessarily — wasting resources and potentially hitting
         connection limits.
 
         In FastAPI, this is called in the lifespan shutdown handler.
         """
 
-        if self._pool:
-            # Only try to close if the pool was actually created.
-            # If _ensure_pool() was never called (store was never used),
-            # self._pool is still None — nothing to close.
-
-            await self._pool.close()
-            # close() gracefully closes ALL connections in the pool.
-            # It waits for any active queries to finish first,
-            # then closes each connection cleanly.
-            # We await it because this is an async operation.
-
-            self._pool = None
-            # Reset to None so the object is in a clean state.
-            # If someone accidentally calls a method after close(),
-            # _ensure_pool() will create a new pool rather than
-            # trying to use a closed one.
-
-            logger.info("EpisodicStore pool closed")
+        # The pool is shared and closed once by the app lifespan.
+        # This only drops the local reference.
+        self._pool = None
+        logger.info("EpisodicStore released the shared pool")

@@ -36,7 +36,7 @@ from tools.search_tools import (
 )
 from tools.clinical_tools import fetch_study_details, get_study_amendments
 from config.logging_config import setup_logging
-from agents.response_utils import extract_text
+from agents.response_utils import NO_PUBMED_NOTE, extract_text
 from agents.router import get_llm_for_agent, invoke_llm
 
 logger = setup_logging(__name__)
@@ -75,7 +75,7 @@ async def broken_promises_node(state: MosaicState) -> dict:
         procedures = await _procedural.get_procedures(AGENT_NAME)
         procedures_text = "\n".join(f"- {r}" for r in procedures)
 
-        system_prompt = f"""You are the Broken Promises Agent for MOSAIC.
+        system_prompt = f"""You are the Broken Promises Agent for TrialGuard.
 
 YOUR MISSION:
 Detect outcome switching — cases where a clinical trial changed its
@@ -160,6 +160,9 @@ Investigate now. Focus on protocol amendments and primary outcome changes.
         return {
             "signals":          state.get("signals", []) + signals_found,
             "agents_activated": state.get("agents_activated", []) + [AGENT_NAME],
+            # This agent has no PubMed tool, so the literature check cannot
+            # run. Say so in the brief instead of staying silent.
+            "literature_notes": [NO_PUBMED_NOTE],
         }
 
     except Exception as e:

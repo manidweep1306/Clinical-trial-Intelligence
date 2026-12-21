@@ -105,7 +105,7 @@ RETRY_SLEEP_SECONDS = 2
 # has its vector embedding attached to it.
 # Think of it as a TextChunk with one extra field: embedding.
 # The vector_store.py file receives EmbeddedChunks and saves
-# them to Cloud SQL's chunks table.
+# them to Supabase Postgres's chunks table.
 # ─────────────────────────────────────────────────────────────
 
 @dataclass
@@ -113,7 +113,7 @@ class EmbeddedChunk:
     """
     A TextChunk that has been enriched with its vector embedding.
 
-    This is what gets saved to the Cloud SQL chunks table.
+    This is what gets saved to the Supabase Postgres chunks table.
     Every field from TextChunk is carried over, plus one new field:
     embedding — the list of 1536 numbers representing this chunk's meaning.
 
@@ -149,6 +149,19 @@ class EmbeddedChunk:
 # THE EMBEDDER CLASS
 # ─────────────────────────────────────────────────────────────
 
+def _embedding_api_key() -> str:
+    """Return the key used for embeddings.
+
+    GEMINI_API_KEYS wins when set, the same rule the chat router uses.
+    GOOGLE_API_KEY remains the single-key fallback, so an existing .env
+    keeps working without a change.
+    """
+    pool = settings.gemini_key_pool
+    if pool:
+        return pool[0]
+    return (settings.google_api_key or "").strip()
+
+
 class Embedder:
     """
     Converts TextChunks into EmbeddedChunks using Gemini embeddings.
@@ -162,9 +175,14 @@ class Embedder:
     """
 
     def __init__(self):
+        # Reuse the Gemini key pool, so a deployment that sets only
+        # GEMINI_API_KEYS still has working embeddings. The first key is
+        # used; the router handles rotation for chat calls.
+        self._api_key = _embedding_api_key()
+
         self._client = GoogleGenerativeAIEmbeddings(
             model=settings.gemini_embedding_model,
-            google_api_key=settings.google_api_key,
+            google_api_key=self._api_key,
             output_dimensionality=1536,
         )
 

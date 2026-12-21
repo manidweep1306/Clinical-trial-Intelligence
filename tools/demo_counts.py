@@ -1,9 +1,8 @@
 """Print Supabase row counts and a few sample studies for the demo."""
 
 import asyncio
-import asyncpg
 
-from config.settings import settings
+from config.database import close_pool, get_pool
 
 
 TABLES = [
@@ -18,16 +17,7 @@ TABLES = [
 
 
 async def main() -> None:
-    pool = await asyncpg.create_pool(
-        host=settings.db_host,
-        port=settings.db_port,
-        database=settings.db_name,
-        user=settings.db_user,
-        password=settings.db_password,
-        min_size=1,
-        max_size=2,
-        statement_cache_size=0,
-    )
+    pool = await get_pool()
     async with pool.acquire() as conn:
         for table in TABLES:
             count = await conn.fetchval(f"SELECT COUNT(*) FROM {table}")
@@ -54,7 +44,7 @@ async def main() -> None:
         for row in rows:
             print(dict(row))
 
-    await pool.close()
+    await close_pool()
 
 
 if __name__ == "__main__":

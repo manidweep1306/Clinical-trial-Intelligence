@@ -1,5 +1,5 @@
 %=====================================================================
-% MOSAIC+ — IEEE conference-style paper (IEEEtran, journal option).
+% TrialGuard — IEEE conference-style paper (IEEEtran, journal option).
 % Overleaf-ready: upload this file, references.bib, fig_latency_calls.png
 % and fig_cost_f1.png in one project. Compile with pdfLaTeX + BibTeX.
 %
@@ -18,15 +18,15 @@
 
 \graphicspath{{./}}
 
-\hyphenation{neuro-sym-bol-ic MOSAIC Supa-base Clin-i-cal-Trials}
+\hyphenation{neuro-sym-bol-ic TrialGuard Supa-base Clin-i-cal-Trials}
 
 \begin{document}
 
-\title{MOSAIC+: A Neuro-Symbolic Multi-Agent System for \\
-Cross-Jurisdiction Clinical Trial Reporting Compliance}
+\title{TrialGuard: A Neuro-Symbolic Multi-Agent System for \\
+Cross-Jurisdiction Clinical Trial Compliance Auditing}
 
 \author{Manidweep~[TODO: verify surname / affiliation]%
-\thanks{MOSAIC+ source, benchmark outputs and verification scripts are in the
+\thanks{TrialGuard source, benchmark outputs and verification scripts are in the
 repository described in Section~\ref{sec:repro}.}%
 \thanks{[TODO: verify funding, affiliation and contact details.]}}
 
@@ -38,7 +38,7 @@ repository described in Section~\ref{sec:repro}.}%
 \begin{abstract}
 About one third of completed clinical trials never post their results
 [see Table~\ref{tab:related} and Section~\ref{sec:intro}; citation
-[TODO: verify]]. We present MOSAIC+, a multi-agent system that finds
+[TODO: verify]]. We present TrialGuard, a multi-agent system that finds
 reporting-integrity signals in clinical trial registries. Six specialist
 agents work in parallel. Three of them run deterministic arithmetic and SQL
 rules with \emph{zero} LLM calls, and three use a large language model. A
@@ -49,9 +49,13 @@ $9.49 \pm 5.26$~s per run, against $44.40 \pm 4.03$ calls and
 $98.32 \pm 9.10$~s for the all-cloud baseline. The estimated cost fell from
 about one cent per run to 0.0034~USD per run on the paid list price. On a
 50-study gold set the symbolic detector reached $F_1 = 0.98$ with precision
-1.00 and recall 0.97. An independent recomputation over a 169-study corpus
+1.00 and recall 0.97. This is rule-to-specification conformance against
+structured registry date and status fields, not independent clinical
+adjudication. An independent recomputation over a 169-study corpus
 matched the live rule exactly: 71 US FDAAA~801 flags and 83 India NDCTR~2019
-flags, with 0 false positives and 0 false negatives in both jurisdictions.
+flags, with 0 false positives and 0 false negatives in both jurisdictions. The
+India profile is a cross-jurisdiction counterfactual replay over the same US
+\texttt{NCT} corpus; no CTRI records are ingested.
 The LLM arm of the gold-set study could not be measured because the free-tier
 quota was exhausted, so we report it as missing, not as a result.
 \end{abstract}
@@ -76,7 +80,7 @@ and a model that guesses a date can invent a finding that does not exist. It
 is also costly: a run of six cloud agents needs tens of model calls, and each
 query repeats them.
 
-MOSAIC+ answers this with a split architecture. Where the check reduces to
+TrialGuard answers this with a split architecture. Where the check reduces to
 arithmetic or a SQL lookup, a deterministic rule runs and makes no model call.
 Where the check needs judgement over free text (outcome switching, safety
 narrative, sponsor credibility) a model runs. A supervisor brief summarises
@@ -106,13 +110,13 @@ Section~\ref{sec:threats} lists the threats to validity.
 \section{Related Work}
 \label{sec:related}
 
-Table~\ref{tab:related} compares MOSAIC+ with four recent systems. The
+Table~\ref{tab:related} compares TrialGuard with four recent systems. The
 metadata of those works is not stored in the repository, so their comparison
 cells are marked for verification.
 
 \begin{table*}[t]
 \centering
-\caption{Related work comparison. MOSAIC+ rows use the numbers measured in
+\caption{Related work comparison. TrialGuard rows use the numbers measured in
 this repository. Every cell for another system is \texttt{[TODO: verify]}
 because the paper details are not stored in the repository.}
 \label{tab:related}
@@ -125,7 +129,7 @@ Huang et al.~\cite{huang2025adam1} & [TODO: verify] & [TODO: verify] & [TODO: ve
 Ogdu et al.~\cite{ogdu2025adaptive} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
 Koltcov et al.~\cite{koltcov2026medotor} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
 \midrule
-MOSAIC+ (this work) & clinical trial registries, 169 studies & neuro-symbolic, 3 rule agents + 3 LLM agents & yes, 6 + supervisor & yes, FDAAA 801 and NDCTR 2019 & 4-arm ablation, 50-study gold set, independent 169-study recomputation \\
+TrialGuard (this work) & clinical trial registries, 169 studies & neuro-symbolic, 3 rule agents + 3 LLM agents & yes, 6 + supervisor & yes, FDAAA 801 and NDCTR 2019 & 4-arm ablation, 50-study gold set, independent 169-study recomputation \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -191,8 +195,8 @@ itself.
 Table~\ref{tab:jurisdiction} gives the two configurations. The status rule and
 the gate differ on purpose. India includes TERMINATED studies and flags from
 the first day past the 180-day deadline (\texttt{days\_overdue} $\geq 0$). The
-US rule exempts TERMINATED studies and flags only when the study is more than
-365 days past the deadline (\texttt{days\_overdue} $> 365$).
+US rule exempts TERMINATED studies and flags only when the study is at least
+365 days past the deadline (\texttt{days\_overdue} $\geq 365$).
 
 \begin{table}[t]
 \centering
@@ -203,7 +207,7 @@ US rule exempts TERMINATED studies and flags only when the study is more than
 \toprule
 Jurisdiction & Window & Flag when \\
 \midrule
-US\_FDAAA\_801 & 365 days & \texttt{days\_overdue} $> 365$ \\
+US\_FDAAA\_801 & 365 days & \texttt{days\_overdue} $\geq 365$ \\
 IN\_NDCTR\_2019 & 180 days & \texttt{days\_overdue} $\geq 0$ \\
 \bottomrule
 \end{tabular}
@@ -211,6 +215,10 @@ IN\_NDCTR\_2019 & 180 days & \texttt{days\_overdue} $\geq 0$ \\
 
 The US signals cite 42~CFR~11.44. The India signals cite NDCTR~2019
 (Rule~35 and the Third Schedule, with the ICMR CTRI disclosure policy).
+The corpus holds only US ClinicalTrials.gov (\texttt{NCT}) records and 0 CTRI
+records, so the India profile is a \emph{cross-jurisdiction counterfactual
+replay}: the same US studies are judged under the India rule. Direct CTRI
+ingestion is future work.
 
 %---------------------------------------------------------------------
 \section{Experimental Setup}
@@ -321,11 +329,31 @@ llm (Gemini) & 12 & -- & -- & -- & -- & -- & -- \\
 
 The LLM arm is not a zero. Gemini returned HTTP~429 RESOURCE\_EXHAUSTED on the
 free-tier daily quota, so the arm made no successful call. We report it as not
-measured, and a paid key or a later run is needed to fill it.
+measured, and a paid key or a later run is needed to fill it. The symbolic
+$F_1$ therefore measures rule-to-specification conformance: the labels come
+from the same structured fields the rule reads, so the score is not an
+independent clinical adjudication.
 
 The \texttt{neuro\_symbolic} row uses the same \texttt{missing\_results\_rule} as
 \texttt{symbolic\_only}. Its predictions are identical by construction, not by
 a second measurement.
+
+\subsection{Independent Gold Set}
+
+Because the labels in Table~\ref{tab:gold} come from the same fields the rule
+reads, a second set removes that circularity. \texttt{eval/adjudicated\_gold.py}
+labels a fixed 50-study hash sample from \texttt{resultsFirstPostDate}, the date
+the live ClinicalTrials.gov record first published summary results. The rule
+does not read that field, so a late posting is invisible to it.
+
+On 47 scored rows (24 positives, 23 negatives) the symbolic rule reached
+precision 1.00, recall 0.92 and $F_1 = 0.957$, with 2 false negatives and 0
+false positives. NCT02774616 posted results 480 days after completion: a
+violation under the 365-day statute that the rule cannot detect, because it
+knows only that results exist now. NCT06829433 is 367 days late and sits under
+the rule's confidence floor, which starts at \texttt{days\_overdue} $\geq 365$.
+The evidence label is a deterministic read of the registry record, and 0 rows
+have been adjudicated by hand so far; a reviewer can override any row.
 
 Fig.~\ref{fig:cost} puts cost per query next to gold-set $F_1$. Only the two
 arms with a measured gold-set score appear on the right.
@@ -380,9 +408,10 @@ agents, not from the rule layer.
 
 The system runs at zero cost on three free tiers: Render for the FastAPI
 backend, Vercel for the Next.js dashboard, and Supabase for PostgreSQL with
-pgvector. An end-to-end browser check with Playwright at 1440$\times$900 covered
-six dashboard routes, both jurisdictions, the JSON download and the PDF dossier
-export, with 0 console errors, 0 CORS errors and 0 failed requests. Because the
+pgvector. We exercised the six dashboard routes in a browser at
+1440$\times$900, covering both jurisdictions, the JSON download and the PDF
+dossier export; the repository keeps no automated browser test. The run saw
+0 console errors, 0 CORS errors and 0 failed requests. Because the
 backend sleeps after 15 minutes of inactivity, the first request can need about
 30--50~s.
 
@@ -394,9 +423,12 @@ backend sleeps after 15 minutes of inactivity, the first request can need about
   \item \textbf{Small samples.} The benchmark covers 5 queries, the failure
   analysis 2 studies, and the gold set 50 of 169 studies. The results show
   direction, not population rates.
-  \item \textbf{Circular gold labels.} The labels are derived from the same
-  three fields the rule reads, so a near-perfect symbolic score measures
-  rule-specification agreement, not ground truth about the world.
+  \item \textbf{Circular gold labels.} The labels in the conformance set are
+  derived from the same three fields the rule reads, so a near-perfect symbolic
+  score there measures rule-specification agreement. The independent set in
+  Section~\ref{sec:results} removes this for the missing-results check only: it
+  scores $F_1 = 0.957$, and its labels are an evidence read of the registry
+  posting date, not a clinician's judgement.
   \item \textbf{Derived fields.} The corpus has no results-posting date and no
   \texttt{has\_results} column. A posted result is treated as on time, and an
   unposted result is measured against today, which can overstate a delay for an
@@ -421,10 +453,11 @@ backend sleeps after 15 minutes of inactivity, the first request can need about
 \section{Conclusion}
 \label{sec:conclusion}
 
-MOSAIC+ moves the exact checks out of the language model and keeps the model
+TrialGuard moves the exact checks out of the language model and keeps the model
 for judgement. On the same five queries this dropped cloud calls by about 94\%
 and latency by about one order of magnitude, at an estimated 0.0034~USD per
-run, while the symbolic detector held $F_1 = 0.98$ on a 50-study gold set. An
+run, while the symbolic detector held $F_1 = 0.98$ on rule-conformance labels
+over a 50-study set, and $0.957$ against an independent posting-date set. An
 independent recomputation over 169 studies matched the live rule exactly in
 both jurisdictions. The next steps are a measured LLM gold-set arm and a larger
 corpus. [TODO: verify any further claim.]

@@ -10,12 +10,11 @@ langchain
 langchain-openai
 langchain-google-genai==4.6.0
 google-genai==3.11.1
+langchain-groq
 langchain-ollama
 langchain-community
 langmem
 openai
-google-cloud-storage
-google-cloud-secret-manager
 asyncpg
 sqlalchemy[asyncio]
 pgvector
@@ -27,3 +26,4 @@ httpx
 python-multipart
 tenacity
 structlog
+slowapi

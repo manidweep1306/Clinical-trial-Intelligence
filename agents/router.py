@@ -2,19 +2,24 @@
 
 import asyncio
 import re
+from collections.abc import Iterator
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from langchain_ollama import ChatOllama
 
 from config.settings import settings
+from config.logging_config import setup_logging
 
 # Agents that run on the local qwen3.5:4b model.
 # Only the track-record agent is local here: on this CPU-only machine
 # the heavier agents (missing results, timeline) take several minutes
 # per run, which is too slow for a live demo. They stay on Gemini.
+logger = setup_logging(__name__)
+
 LOCAL_TIER_AGENTS = {
     "track_record_agent",
 }
@@ -54,9 +59,17 @@ ESTIMATED_CLOUD_CALLS_PER_AGENT = 7
 LOCAL_SEMAPHORE = asyncio.Semaphore(1)
 CLOUD_SEMAPHORE = asyncio.Semaphore(2)
 
-_MAX_CLOUD_ATTEMPTS = 4
-_INITIAL_RETRY_DELAY_SEC = 1.0
-_MAX_RETRY_DELAY_SEC = 8.0
+# One retry per key. A 429 is a quota answer, not a transient network fault,
+# so waiting and retrying the same key only adds latency. The router moves to
+# the next key, then to Groq, then to the deterministic brief.
+_MAX_RETRIES_PER_KEY = 1
+
+# Round-robin position across settings.gemini_key_pool.
+_gemini_rotation_index = 0
+
+
+class LLMUnavailableError(RuntimeError):
+    """Raised when every Gemini key and the Groq fallback failed."""
 
 
 @dataclass
@@ -68,6 +81,7 @@ class _RunMetrics:
     estimated_cloud_calls_saved: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    provider_used: str = ""
 
 
 _run_metrics: ContextVar[_RunMetrics | None] = ContextVar(
@@ -88,6 +102,40 @@ def record_symbolic_call(count: int = 1) -> None:
         metrics.symbolic_calls += count
 
 
+def _next_pool_position(pool_size: int) -> int:
+    """Return the next round-robin position in the Gemini key pool."""
+    global _gemini_rotation_index
+    position = _gemini_rotation_index % pool_size
+    _gemini_rotation_index = (position + 1) % pool_size
+    return position
+
+
+def _build_gemini(api_key: str):
+    """Build a Gemini chat model bound to one key."""
+    return ChatGoogleGenerativeAI(
+        model=settings.gemini_chat_model,
+        temperature=0.1,
+        google_api_key=api_key,
+        max_retries=_MAX_RETRIES_PER_KEY,
+    )
+
+
+def _build_groq():
+    """Build the Groq failover model."""
+    return ChatGroq(
+        model=settings.groq_model,
+        api_key=settings.groq_api_key,
+        temperature=0.1,
+        max_retries=_MAX_RETRIES_PER_KEY,
+    )
+
+
+def _keep_tools(source: Any, target: Any) -> Any:
+    """Carry the tool binding from the original model to a rebuilt one."""
+    tools = getattr(source, "kwargs", {}).get("tools")
+    return target.bind_tools(tools) if tools else target
+
+
 def get_llm_for_agent(agent_name: str):
     """Create the configured local or Gemini model for an agent.
 
@@ -105,11 +153,8 @@ def get_llm_for_agent(agent_name: str):
             reasoning=False,
         )
 
-    return ChatGoogleGenerativeAI(
-        model=settings.gemini_chat_model,
-        temperature=0.1,
-        google_api_key=settings.google_api_key,
-    )
+    pool = settings.gemini_key_pool
+    return _build_gemini(pool[0] if pool else settings.google_api_key)
 
 
 def route_agents(task: str) -> list[str]:
@@ -221,6 +266,7 @@ def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
         metrics.estimated_cloud_calls_saved
         + len(skipped) * ESTIMATED_CLOUD_CALLS_PER_AGENT
     )
+    provider_used = metrics.provider_used or "none"
     return {
         "agents_activated": activated,
         "agents_skipped": skipped,
@@ -235,6 +281,8 @@ def get_routing_metrics(duration_sec: float = 0.0) -> dict[str, Any]:
         "estimated_cloud_calls_saved": estimated_saved,
         "duration_sec": round(duration_sec, 2),
         "neuro_symbolic": settings.use_neuro_symbolic,
+        "provider_used": provider_used,
+        "used_fallback": provider_used == "deterministic_fallback",
     }
 
 
@@ -247,38 +295,79 @@ def _is_rate_limit_error(error: Exception) -> bool:
     return status_code == 429 or "RESOURCE_EXHAUSTED" in message or "429" in message
 
 
-async def invoke_llm(agent_name: str, llm: Any, messages: Any, **kwargs: Any) -> Any:
-    """Invoke an agent model under its tier semaphore with cloud rate-limit retries."""
-    is_local = settings.use_local_workers and agent_name in LOCAL_TIER_AGENTS
-    semaphore = LOCAL_SEMAPHORE if is_local else CLOUD_SEMAPHORE
+async def _invoke_local(agent_name: str, llm: Any, messages: Any, **kwargs: Any) -> Any:
+    """Call the local Ollama model under its single-worker semaphore."""
+    async with LOCAL_SEMAPHORE:
+        metrics = _run_metrics.get()
+        if metrics is not None:
+            metrics.local_calls += 1
+        response = await llm.ainvoke(messages, **kwargs)
+        if metrics is not None:
+            input_tokens, output_tokens = _usage_tokens(response)
+            metrics.input_tokens += input_tokens
+            metrics.output_tokens += output_tokens
+            metrics.estimated_cloud_calls_saved += 1
+            metrics.provider_used = "ollama"
+        return response
 
-    for attempt in range(_MAX_CLOUD_ATTEMPTS):
-        try:
-            async with semaphore:
-                metrics = _run_metrics.get()
-                if metrics is not None:
-                    if is_local:
-                        metrics.local_calls += 1
-                    else:
-                        metrics.cloud_calls += 1
-                response = await llm.ainvoke(messages, **kwargs)
-                if metrics is not None:
-                    input_tokens, output_tokens = _usage_tokens(response)
-                    metrics.input_tokens += input_tokens
-                    metrics.output_tokens += output_tokens
-                    if is_local:
-                        metrics.estimated_cloud_calls_saved += 1
-                return response
-        except Exception as error:
-            if (
-                not _is_rate_limit_error(error)
-                or attempt + 1 >= _MAX_CLOUD_ATTEMPTS
-            ):
-                raise
-            delay = min(
-                _INITIAL_RETRY_DELAY_SEC * (2 ** attempt),
-                _MAX_RETRY_DELAY_SEC,
+
+def _cloud_attempts(llm: Any) -> Iterator[tuple[str, Any]]:
+    """Yield the ordered failover chain: Gemini keys, then Groq.
+
+    This is a generator, so a model is built only when its turn comes.
+    A healthy key 1 therefore never pays for a Groq client.
+    """
+    pool = settings.gemini_key_pool
+    if pool:
+        start = _next_pool_position(len(pool))
+        for offset in range(len(pool)):
+            index = (start + offset) % len(pool)
+            yield (
+                f"gemini_key_{index + 1}",
+                _keep_tools(llm, _build_gemini(pool[index])),
             )
-            await asyncio.sleep(delay)
+    else:
+        yield "gemini_key_1", llm
 
-    raise RuntimeError("LLM invocation exhausted retries without a result")
+    if settings.groq_api_key:
+        yield "groq", _keep_tools(llm, _build_groq())
+
+
+async def invoke_llm(agent_name: str, llm: Any, messages: Any, **kwargs: Any) -> Any:
+    """Invoke an agent model with fail-fast key rotation and Groq failover.
+
+    Cloud errors that are not rate limits (bad request, connection reset)
+    are raised at once: another key cannot fix them.
+    """
+    if settings.use_local_workers and agent_name in LOCAL_TIER_AGENTS:
+        return await _invoke_local(agent_name, llm, messages, **kwargs)
+
+    last_error: Exception | None = None
+    for provider, model in _cloud_attempts(llm):
+        metrics = _run_metrics.get()
+        try:
+            async with CLOUD_SEMAPHORE:
+                if metrics is not None:
+                    metrics.cloud_calls += 1
+                response = await model.ainvoke(messages, **kwargs)
+            if metrics is not None:
+                input_tokens, output_tokens = _usage_tokens(response)
+                metrics.input_tokens += input_tokens
+                metrics.output_tokens += output_tokens
+                metrics.provider_used = provider
+            return response
+        except Exception as error:
+            last_error = error
+            if not _is_rate_limit_error(error):
+                raise
+            logger.warning(
+                f"LLM provider rate limited | provider={provider} | "
+                f"error={error}"
+            )
+
+    metrics = _run_metrics.get()
+    if metrics is not None:
+        metrics.provider_used = "deterministic_fallback"
+    raise LLMUnavailableError(
+        f"All LLM providers failed for {agent_name}: {last_error}"
+    )

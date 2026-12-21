@@ -49,7 +49,7 @@ export interface NavGroup {
 export const sidebarItems: NavGroup[] = [
   {
     id: 1,
-    label: "MOSAIC+",
+    label: "TrialGuard",
     items: [
       {
         id: "overview",

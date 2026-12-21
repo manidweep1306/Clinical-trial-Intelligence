@@ -25,7 +25,6 @@
 # HOW TO USE IN ANY FILE:
 #   from config.settings import settings
 #   print(settings.google_api_key)
-#   print(settings.gcp_project_id)
 #   print(settings.database_url)   ← computed property, built from parts
 ##############################################################################
 
@@ -36,7 +35,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # SettingsConfigDict : how we configure BaseSettings behaviour —
 #                      where to find the .env file, encoding, case rules etc.
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 # Field : adds metadata to each setting.
 #   ...     = the field is REQUIRED — must exist in .env or app crashes at startup
 #   default = a fallback value used if the env var is not set in .env
@@ -96,11 +95,42 @@ class Settings(BaseSettings):
     )
 
     google_api_key: str = Field(
-        ...,
-        description="Google AI Studio Gemini API key"
+        default="",
+        description="Google AI Studio Gemini API key (single-key fallback)"
+    )
+
+    gemini_api_keys: str = Field(
+        default="",
+        description=(
+            "Comma-separated list of Gemini API keys. When set, the router "
+            "rotates over this pool. Falls back to GEMINI_API_KEY or "
+            "GOOGLE_API_KEY."
+        ),
     )
 
     gemini_chat_model: str = Field(default="gemini-2.5-flash")
+
+    # ── GROQ FAILOVER ─────────────────────────────────────────
+
+    groq_api_key: str = Field(
+        default="",
+        description="Optional Groq API key. Used only when every Gemini key fails."
+    )
+
+    groq_model: str = Field(default="llama-3.1-8b-instant")
+
+    # ── API AUTH ──────────────────────────────────────────────
+
+    trialguard_api_token: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "TRIALGUARD_API_TOKEN", "MOSAIC_API_TOKEN"
+        ),
+        description=(
+            "Bearer token required on write endpoints when set. "
+            "MOSAIC_API_TOKEN is accepted as a legacy fallback."
+        ),
+    )
 
     gemini_embedding_model: str = Field(default="gemini-embedding-2-preview")
 
@@ -150,42 +180,14 @@ class Settings(BaseSettings):
         description="Enable langsmith tracing for all the agent runs"
     )
 
-    # ── GCP ───────────────────────────────────────────────────
-
-    gcp_project_id: str = Field(
-        ...,
-        # Required — every GCP API call needs the project ID.
-        # Example: "mosaictest001"
-        description="GCP Project ID"
-    )
-
-    gcp_region: str = Field(
-        default="us-central1",
-        # us-central1 is the cheapest and most available GCP region.
-        # All resources — Cloud Run, Cloud SQL, GCS — are in this region.
-        # Keeping everything in the same region avoids inter-region data fees.
-        description="GCP region for all the cloud resources"
-    )
-
-    gcs_bucket_name: str = Field(
-        ...,
-        # Required — this is where all raw and processed documents are stored.
-        # Example: "mosaic-data-bucket-001"
-        description="Google cloud storage bucket name"
-    )
-
     # ── DATABASE ──────────────────────────────────────────────
 
     db_host: str = Field(
         ...,
-        # Required — the Cloud SQL host.
-        # Local development: the public IP of your Cloud SQL instance.
-        #   Example: "35.232.74.203"
-        # Cloud Run production: the Unix socket path injected by GCP.
-        #   Example: "/cloudsql/mosaictest001:us-central1:mosaic-db"
-        # The vector_store.py connection code detects which format this is
-        # and connects using TCP or Unix socket accordingly.
-        description="Cloud SQL host IP (local) or socket path (Cloud Run)"
+        # Required — the Supabase Postgres host.
+        # Local development: the direct database host.
+        # Render: the Supabase pooler host from the project settings.
+        description="PostgreSQL database host"
     )
 
     db_port: str = Field(
@@ -198,15 +200,13 @@ class Settings(BaseSettings):
 
     db_name: str = Field(
         default="clinical_trial_db",
-        # The name of the database inside the Cloud SQL instance.
-        # Created with: gcloud sql databases create clinical_trial_db
+        # The name of the database inside the Supabase project.
         description="PostgreSQL database name"
     )
 
     db_user: str = Field(
         ...,
-        # Required — the database user created for this application.
-        # Created with: gcloud sql users create <user> --instance=<instance>
+        # Required — the database user for this application.
         description="PostgreSQL database user"
     )
 
@@ -214,7 +214,7 @@ class Settings(BaseSettings):
         ...,
         # Required — the database password.
         # Never hardcode this anywhere in the codebase.
-        # Always read from .env locally, from Secret Manager on Cloud Run.
+        # Always read from the environment: .env locally, the Render dashboard in production.
         description="PostgreSQL database password"
     )
 
@@ -252,7 +252,7 @@ class Settings(BaseSettings):
     api_host: str = Field(
         default="0.0.0.0",
         # 0.0.0.0 means: listen on ALL network interfaces.
-        # Required for Cloud Run — the container must be reachable
+        # Required for Render — the container must be reachable
         # from outside, not just from localhost (127.0.0.1).
         description="FAST API Host address"
     )
@@ -261,7 +261,7 @@ class Settings(BaseSettings):
         default=8000,
         # The port FastAPI listens on.
         # Local: http://localhost:8000
-        # Cloud Run: port 8000 exposed via EXPOSE in Dockerfile
+        # Render: the port exposed in the Dockerfile
         description="FAST API port"
     )
 
@@ -274,14 +274,15 @@ class Settings(BaseSettings):
 
     cors_origins: str = Field(
         default=(
-            "http://localhost:3000,http://127.0.0.1:3000,"
-            "https://*.vercel.app"
+            "http://localhost:3000,"
+            "https://clinical-trial-intelligence-fronten.vercel.app"
         ),
         # Comma-separated browser origins allowed to call this API.
         # Exact values go to allow_origins. A value with `*` (for example
         # `https://*.vercel.app`) becomes a matching regex. A single `*`
         # allows every origin and turns credentials off, as CORS requires.
-        # On Hugging Face Spaces set CORS_ORIGINS to the Vercel URL.
+        # Keep this list exact: credentials are allowed, so no wildcard
+        # origin is used by default.
         description="Comma-separated CORS origins, wildcards allowed"
     )
 
@@ -306,6 +307,39 @@ class Settings(BaseSettings):
             f"@{self.db_host}:{self.db_port}"
             f"/{self.db_name}"
         )
+
+    @property
+    def gemini_key_pool(self) -> list[str]:
+        """Return the Gemini keys in rotation order.
+
+        GEMINI_API_KEYS wins when set. Otherwise the single
+        GEMINI_API_KEY / GOOGLE_API_KEY value is the whole pool.
+        """
+        keys = [
+            key.strip()
+            for key in (self.gemini_api_keys or "").split(",")
+            if key.strip()
+        ]
+        if keys:
+            return keys
+        single = (self.google_api_key or "").strip()
+        return [single] if single else []
+
+    @property
+    def database_pool_settings(self) -> dict:
+        """Connection arguments for the one shared asyncpg pool."""
+        return {
+            "host": self.db_host,
+            "port": self.db_port,
+            "database": self.db_name,
+            "user": self.db_user,
+            "password": self.db_password,
+            "min_size": 1,
+            "max_size": 5,
+            # Supabase Transaction Mode (PgBouncer) rejects a
+            # per-connection statement cache.
+            "statement_cache_size": 0,
+        }
 
     @property
     def is_production(self) -> bool:

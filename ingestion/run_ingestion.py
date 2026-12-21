@@ -4,7 +4,7 @@
 # PURPOSE:
 #   This is the file students actually RUN. Everything we built so far —
 #   clinical_trials_client.py, pubmed_client.py, document_parser.py,
-#   gcs_store.py — was just preparation. None of those files did
+#   local_store.py — was just preparation. None of those files did
 #   anything by themselves. This file is where it all comes together
 #   and real data actually starts flowing.
 #
@@ -12,7 +12,7 @@
 #   clinical_trials_client.py = the person who goes shopping for ingredients
 #   pubmed_client.py          = the person who goes shopping at a different store
 #   document_parser.py        = the person who washes and chops everything
-#   gcs_store.py               = the person who puts everything in the fridge
+#   local_store.py               = the person who puts everything in the fridge
 #   run_ingestion.py           = YOU, the head chef, who tells everyone
 #                                 what to do and in what order
 #
@@ -20,9 +20,9 @@
 #   1. Pick a list of medical conditions to search for
 #      (example: "diabetes", "cancer", "heart disease")
 #   2. For each condition, ask ClinicalTrials.gov for matching studies
-#   3. Save the RAW version of every study to Google Cloud Storage
+#   3. Save the RAW version of every study to local JSON storage
 #   4. Clean up each study using document_parser.py
-#   5. Save the CLEANED version to Google Cloud Storage too
+#   5. Save the CLEANED version to local JSON storage too
 #   6. For each study, ask PubMed if any research papers mention it
 #   7. Save those papers (raw and cleaned) the same way
 #   8. Print a final summary of everything that happened
@@ -58,7 +58,7 @@ import asyncio
 from ingestion.clinical_trials_client import ClinicalTrialsClient
 from ingestion.pubmed_client import PubMedClient
 from ingestion.document_parser import DocumentParser
-from ingestion.gcs_store import GCSStore
+from ingestion.local_store import LocalStore
 # Import all four classes we built earlier.
 # This file does not contain any new logic of its own for talking
 # to APIs or saving files — it simply ORCHESTRATES these four
@@ -119,12 +119,12 @@ async def run_ingestion():
     Runs the complete ingestion pipeline from start to finish.
 
     Downloads studies from ClinicalTrials.gov for every condition
-    in SEARCH_CONDITIONS, saves them to GCS (both raw and cleaned),
+    in SEARCH_CONDITIONS, saves them to local storage (both raw and cleaned),
     then does the same for any related PubMed papers.
     """
 
     logger.info("=" * 60)
-    logger.info("Starting MOSAIC ingestion pipeline")
+    logger.info("Starting TrialGuard ingestion pipeline")
     logger.info(f"Conditions to search : {', '.join(SEARCH_CONDITIONS)}")
     logger.info(f"Max studies per condition : {MAX_STUDIES_PER_CONDITION}")
     logger.info("=" * 60)
@@ -134,7 +134,7 @@ async def run_ingestion():
 
     # ── CREATE ONE INSTANCE OF EACH HELPER CLASS ──────────────
     parser = DocumentParser()
-    store  = GCSStore()
+    store  = LocalStore()
     # We create ONE parser and ONE store object that gets reused
     # for every single study and paper in this run.
     # No need to create a new one each time — these classes do

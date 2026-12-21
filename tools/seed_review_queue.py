@@ -13,23 +13,12 @@ Run from the repository root:
 import asyncio
 import json
 
-import asyncpg
-
-from config.settings import settings
+from config.database import close_pool, get_pool
 from graph.hitl import HITLGate
 
 
 async def main() -> None:
-    pool = await asyncpg.create_pool(
-        host=settings.db_host,
-        port=settings.db_port,
-        database=settings.db_name,
-        user=settings.db_user,
-        password=settings.db_password,
-        min_size=1,
-        max_size=2,
-        statement_cache_size=0,
-    )
+    pool = await get_pool()
 
     async with pool.acquire() as conn:
         rows = await conn.fetch(
@@ -41,8 +30,6 @@ async def main() -> None:
             LIMIT 3
             """
         )
-
-    await pool.close()
 
     if not rows:
         raise SystemExit("No approved signals found. Run an analysis first.")
@@ -64,6 +51,7 @@ async def main() -> None:
     queue = await gate.get_review_queue()
     print(f"Pending reviews: {len(queue)}")
     await gate.close()
+    await close_pool()
 
 
 if __name__ == "__main__":
