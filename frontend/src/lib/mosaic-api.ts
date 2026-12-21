@@ -63,6 +63,9 @@ export interface Signal {
   summary: string;
   confidence: number;
   status: string;
+  // Batch id of the analysis run. Null on rows saved before the run_id
+  // migration, or while the migration has not run yet.
+  run_id?: string | null;
   created_at: string;
 }
 
@@ -141,6 +144,9 @@ export interface AnalysisResponse {
   duration_seconds: number;
   routing_metrics: RoutingMetrics;
   signals: AnalysisSignal[];
+  // Per-agent failures and non-fatal warnings. Empty means a clean run.
+  agent_errors?: string[];
+  warnings?: string[];
   provider_used?: string;
   used_fallback?: boolean;
 }

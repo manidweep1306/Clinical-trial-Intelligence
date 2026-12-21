@@ -8,6 +8,7 @@
 # Rejections feed back into procedural memory — the learning loop.
 ##############################################################################
 
+import json
 import uuid
 from datetime import datetime
 from typing import Any
@@ -24,6 +25,13 @@ logger = setup_logging(__name__)
 
 # Confidence thresholds per agent.
 # Signals below these go to the human review queue.
+# True once the signals table has the optional run_id column.
+# None means "not checked yet". The column is added by
+# deployment/migrations/002_signals_run_id.sql. An old database still
+# works: the insert retries without run_id and remembers that.
+_SIGNALS_RUN_ID_COLUMN: bool | None = None
+
+
 CONFIDENCE_THRESHOLDS = {
     "broken_promises_agent":  0.60,
     "missing_results_agent":  0.65,
@@ -84,32 +92,70 @@ class HITLGate:
             )
             return {"action": "sent_to_review", "queue_id": queue_id}
 
+    async def _insert_signal(
+        self,
+        conn: asyncpg.Connection,
+        signal: dict[str, Any],
+        signal_id: str,
+        status: str,
+    ) -> None:
+        """Insert one signal row, with run_id when the column exists."""
+        global _SIGNALS_RUN_ID_COLUMN
+
+        values = (
+            signal_id,
+            signal.get("nct_id", ""),
+            signal.get("agent", ""),
+            signal.get("signal_type", ""),
+            signal.get("summary", ""),
+            json.dumps(signal.get("evidence", [])),
+            signal.get("confidence", 0.0),
+            status,
+        )
+        run_id = signal.get("run_id")
+
+        if run_id and _SIGNALS_RUN_ID_COLUMN is not False:
+            try:
+                await conn.execute(
+                    """
+                    INSERT INTO signals (
+                        signal_id, nct_id, agent, signal_type,
+                        summary, evidence, confidence, status, run_id
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    ON CONFLICT (signal_id) DO NOTHING
+                    """,
+                    *values,
+                    run_id,
+                )
+                _SIGNALS_RUN_ID_COLUMN = True
+                return
+            except asyncpg.exceptions.UndefinedColumnError:
+                _SIGNALS_RUN_ID_COLUMN = False
+                logger.warning(
+                    "signals.run_id column is missing; run "
+                    "deployment/migrations/002_signals_run_id.sql"
+                )
+
+        await conn.execute(
+            """
+            INSERT INTO signals (
+                signal_id, nct_id, agent, signal_type,
+                summary, evidence, confidence, status
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            ON CONFLICT (signal_id) DO NOTHING
+            """,
+            *values,
+        )
+
     async def _save_signal(self, signal: dict[str, Any]) -> str:
         """Inserts a high-confidence signal into the signals table."""
 
-        import json
         signal_id = str(uuid.uuid4())
 
         async with self._pool.acquire() as conn:
-            await conn.execute(
-                """
-                INSERT INTO signals (
-                    signal_id, nct_id, agent, signal_type,
-                    summary, evidence, confidence, status
-                )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                ON CONFLICT (signal_id) DO NOTHING
-                """,
-                signal_id,
-                signal.get("nct_id", ""),
-                signal.get("agent", ""),
-                signal.get("signal_type", ""),
-                signal.get("summary", ""),
-                json.dumps(signal.get("evidence", [])),
-                signal.get("confidence", 0.0),
-                "approved",
-                # High-confidence signals bypass review — status is approved.
-            )
+            await self._insert_signal(conn, signal, signal_id, "approved")
 
         return signal_id
 
@@ -119,30 +165,13 @@ class HITLGate:
         Status is 'pending' — waiting for human decision.
         """
 
-        import json
         queue_id  = str(uuid.uuid4())
         signal_id = str(uuid.uuid4())
 
         async with self._pool.acquire() as conn:
             # First save the signal itself
-            await conn.execute(
-                """
-                INSERT INTO signals (
-                    signal_id, nct_id, agent, signal_type,
-                    summary, evidence, confidence, status
-                )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                """,
-                signal_id,
-                signal.get("nct_id", ""),
-                signal.get("agent", ""),
-                signal.get("signal_type", ""),
-                signal.get("summary", ""),
-                json.dumps(signal.get("evidence", [])),
-                signal.get("confidence", 0.0),
-                "pending",
-                # Pending = waiting for human review decision.
-            )
+            await self._insert_signal(conn, signal, signal_id, "pending")
+            # Pending = waiting for human review decision.
 
             # Then create the review queue entry
             await conn.execute(

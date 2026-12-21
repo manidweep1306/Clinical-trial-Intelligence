@@ -171,6 +171,11 @@ class AnalysisResponse(BaseModel):
     routing_metrics:          dict[str, Any]
     signals:                  list[dict[str, Any]] = Field(default_factory=list)
 
+    agent_errors:             list[str] = Field(default_factory=list)
+    warnings:                 list[str] = Field(default_factory=list)
+    # Per-agent errors and non-fatal warnings. Empty lists mean a clean run.
+    # Added after the first clients, so both fields have safe defaults.
+
     provider_used:            str = "none"
     # Which provider answered: "gemini_key_1", "gemini_key_2", "groq",
     # "ollama", "none", or "deterministic_fallback".
