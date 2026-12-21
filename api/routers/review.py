@@ -11,6 +11,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from api.schemas import ReviewQueueResponse, ReviewDecisionRequest, ReviewDecisionResponse
 from api.dependencies import get_hitl_gate
+from api.dependencies.auth import require_api_token
+from config.database import get_pool
 from graph.hitl import HITLGate
 from config.logging_config import setup_logging
 
@@ -42,22 +44,12 @@ async def get_review_queue(
         # from the hitl_reviews table joined with signals.
 
         # Count totals across all reviews for the stats summary
-        import asyncpg
-        from config.settings import settings
-
-        pool = await asyncpg.create_pool(
-            host=settings.db_host, port=settings.db_port,
-            database=settings.db_name, user=settings.db_user,
-            password=settings.db_password, min_size=1, max_size=3,
-            statement_cache_size=0,
-        )
+        pool = await get_pool()
 
         async with pool.acquire() as conn:
             pending  = await conn.fetchval("SELECT COUNT(*) FROM hitl_reviews WHERE decision = 'pending'")
             approved = await conn.fetchval("SELECT COUNT(*) FROM hitl_reviews WHERE decision = 'approve'")
             rejected = await conn.fetchval("SELECT COUNT(*) FROM hitl_reviews WHERE decision = 'reject'")
-
-        await pool.close()
 
         return ReviewQueueResponse(
             queue=queue_items,
@@ -87,6 +79,9 @@ async def submit_review_decision(
 
     request: ReviewDecisionRequest,
     # The decision body — decision, reviewer, rejection_reason, edit_summary.
+
+    _: None = Depends(require_api_token),
+    # Rejects the call unless the configured Bearer token is sent.
 
     hitl_gate: HITLGate = Depends(get_hitl_gate),
 ):

@@ -92,7 +92,7 @@ from config.settings import settings
 
 from config.logging_config import setup_logging
 # Import our centralised logging setup function.
-# Every file in MOSAIC uses this same function.
+# Every file in TrialGuard uses this same function.
 # Passing __name__ means log lines show "ingestion.clinical_trials_client"
 # so we always know exactly which file printed each log line.
 

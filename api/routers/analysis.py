@@ -3,7 +3,7 @@
 #
 # PURPOSE:
 #   Handles POST /api/v1/analyze — the most important endpoint.
-#   This is the endpoint that triggers a full MOSAIC analysis run.
+#   This is the endpoint that triggers a full TrialGuard analysis run.
 #
 # WHAT HAPPENS WHEN THIS ENDPOINT IS CALLED:
 #   1. Receives the analysis task and parameters
@@ -19,13 +19,19 @@
 ##############################################################################
 
 
+import hashlib
+import json
 import time
 import uuid
-from fastapi import APIRouter, Depends, HTTPException
+from collections import OrderedDict
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from api.schemas import AnalysisRequest, AnalysisResponse
 from api.dependencies import get_hitl_gate, get_graph
+from api.dependencies.auth import require_api_token
+from api.rate_limit import limiter
 from agents.symbolic_rules import jurisdiction_label
 from graph.hitl import HITLGate
 from agents.router import (
@@ -39,6 +45,70 @@ from config.logging_config import setup_logging
 logger = setup_logging(__name__)
 
 router = APIRouter()
+
+# ── DEMO QUERY CACHE ──────────────────────────────────────────────────────
+# Repeated demo queries return the last result instantly, with 0 LLM calls.
+# Key: SHA-256 of the normalised request body. Value: (stored_at, response).
+# The cache is in-process, so a restart clears it.
+#
+# The key is built from model_dump(), so every request field takes part in
+# the key. A new optional filter added to AnalysisRequest is covered without
+# a change here.
+#
+# Degraded runs are never stored: a temporary quota failure must not pin the
+# demo to a fallback brief for the whole TTL.
+_ANALYSIS_CACHE_TTL_SEC = 15 * 60
+_ANALYSIS_CACHE_MAX_ENTRIES = 100
+_analysis_cache: OrderedDict[str, tuple[float, AnalysisResponse]] = OrderedDict()
+
+
+def _cache_key(payload: AnalysisRequest) -> str:
+    """Return a stable hash over every field that can change the output."""
+    data = payload.model_dump(mode="json")
+
+    # Normalise the fields where a different spelling means the same run.
+    data["task"] = " ".join(str(data.get("task") or "").lower().split())
+    data["nct_ids"] = sorted(
+        {
+            str(nct).strip().upper()
+            for nct in (data.get("nct_ids") or [])
+            if str(nct).strip()
+        }
+    )
+    if isinstance(data.get("jurisdiction"), str):
+        data["jurisdiction"] = data["jurisdiction"].strip().upper()
+
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _cache_get(key: str) -> AnalysisResponse | None:
+    entry = _analysis_cache.get(key)
+    if entry is None:
+        return None
+    stored_at, response = entry
+    if time.time() - stored_at > _ANALYSIS_CACHE_TTL_SEC:
+        _analysis_cache.pop(key, None)
+        return None
+    _analysis_cache.move_to_end(key)
+    return response
+
+
+def _cache_put(key: str, response: AnalysisResponse) -> None:
+    """Store one good response, evicting the oldest entry when full."""
+    if response.used_fallback or response.provider_used == "deterministic_fallback":
+        # Never cache a degraded brief.
+        return
+    _analysis_cache[key] = (time.time(), response)
+    _analysis_cache.move_to_end(key)
+    while len(_analysis_cache) > _ANALYSIS_CACHE_MAX_ENTRIES:
+        _analysis_cache.popitem(last=False)
+
+
+def clear_analysis_cache() -> None:
+    """Drop every cached response. Used by the tests."""
+    _analysis_cache.clear()
+
 # APIRouter is FastAPI's way of grouping related endpoints.
 # This router handles all analysis-related endpoints.
 # It is mounted at /api/v1 prefix in main.py.
@@ -51,18 +121,25 @@ router = APIRouter()
     # the response using AnalysisResponse schema.
     # FastAPI will reject any response that does not match.
 
-    summary="Trigger a full MOSAIC analysis run",
+    summary="Trigger a full TrialGuard analysis run",
     description="Selects relevant specialist agents and runs them in parallel; "
                 "broad tasks activate all six. Returns "
                 "a compiled intelligence brief with all signals found.",
     tags=["Analysis"],
     # tags group endpoints in the Swagger UI at /docs.
 )
+@limiter.limit("5/minute")
 async def run_analysis(
-    request: AnalysisRequest,
+    request: Request,
+    # The raw Starlette request — slowapi reads the client IP from it.
+
+    payload: AnalysisRequest,
     # FastAPI automatically reads and validates the request body
     # against AnalysisRequest schema. Invalid requests are rejected
     # with a 422 error before this function even runs.
+
+    _: None = Depends(require_api_token),
+    # Rejects the call unless the configured Bearer token is sent.
 
     hitl_gate: HITLGate = Depends(get_hitl_gate),
     # Depends(get_hitl_gate) tells FastAPI to call get_hitl_gate()
@@ -73,7 +150,7 @@ async def run_analysis(
     # The compiled LangGraph graph — ready to invoke.
 ):
     """
-    Triggers a complete MOSAIC analysis run.
+    Triggers a complete TrialGuard analysis run.
 
     Runs relevant specialist agents in parallel (all six for broad tasks):
     - Missing Results Agent
@@ -86,6 +163,12 @@ async def run_analysis(
     Returns a compiled intelligence brief with all signals found.
     """
 
+    cache_key = _cache_key(payload)
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        logger.info(f"Analysis cache hit | task='{payload.task[:80]}'")
+        return cached
+
     run_id     = str(uuid.uuid4())
     start_time = time.time()
     routing_token = begin_routing_run()
@@ -94,16 +177,16 @@ async def run_analysis(
     logger.info(
         f"Analysis run started | "
         f"run_id={run_id} | "
-        f"task='{request.task[:80]}'"
+        f"task='{payload.task[:80]}'"
     )
 
     try:
         # ── INVOKE THE LANGGRAPH GRAPH ──────────────────────────────────
         initial_state = {
-            "task":        request.task,
-            "nct_ids":     request.nct_ids,
-            "max_studies": request.max_studies,
-            "jurisdiction": request.jurisdiction,
+            "task":        payload.task,
+            "nct_ids":     payload.nct_ids,
+            "max_studies": payload.max_studies,
+            "jurisdiction": payload.jurisdiction,
             "messages":    [],
             "signals":     [],
             "agents_activated": [],
@@ -112,6 +195,7 @@ async def run_analysis(
             "run_complete": False,
             "run_id":      run_id,
             "error_log":   [],
+            "literature_notes": [],
         }
         # Build the initial state dict that gets passed to the first node.
         # Every field in MosaicState must have an initial value here.
@@ -177,18 +261,18 @@ async def run_analysis(
                 "summary": signal.get("summary", ""),
                 "confidence": signal.get("confidence", 0.0),
                 "evidence": signal.get("evidence", []),
-                "jurisdiction": signal.get("jurisdiction", request.jurisdiction),
+                "jurisdiction": signal.get("jurisdiction", payload.jurisdiction),
                 "statutory_citation": signal.get("statutory_citation", ""),
                 "hitl_action": signal.get("hitl_action"),
             }
             for signal in processed_signals
         ]
 
-        return AnalysisResponse(
+        response = AnalysisResponse(
             run_id=run_id,
-            task=request.task,
-            jurisdiction=request.jurisdiction,
-            statutory_framework=jurisdiction_label(request.jurisdiction),
+            task=payload.task,
+            jurisdiction=payload.jurisdiction,
+            statutory_framework=jurisdiction_label(payload.jurisdiction),
             final_brief=result.get("final_brief", "No brief generated."),
             total_signals=len(signals),
             signals_requiring_review=signals_requiring_review,
@@ -196,7 +280,13 @@ async def run_analysis(
             duration_seconds=duration,
             routing_metrics=routing_metrics,
             signals=response_signals,
+            provider_used=routing_metrics.get("provider_used", "none"),
+            used_fallback=bool(routing_metrics.get("used_fallback", False)),
         )
+        if not response.used_fallback:
+            # Only a healthy run is worth replaying to the next caller.
+            _cache_put(cache_key, response)
+        return response
 
     except Exception as e:
         logger.error(f"Analysis run failed | run_id={run_id} | error={e}")

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from config.logging_config import setup_logging
 from ingestion.document_parser import ParsedStudy
-from ingestion.gcs_store import GCSStore
+from ingestion.local_store import LocalStore
 from memory.semantic_store import SemanticStore
 
 logger = setup_logging(__name__)
@@ -39,7 +39,7 @@ def _days_since(value: str) -> int:
 
 
 async def main(ids_file: Path) -> None:
-    store = GCSStore()
+    store = LocalStore()
     semantic = SemanticStore()
 
     nct_ids = [

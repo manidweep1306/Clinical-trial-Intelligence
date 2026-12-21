@@ -7,6 +7,9 @@ export const API_BASE_URL = (
 const DEFAULT_TIMEOUT_MS = 15_000;
 const ANALYZE_TIMEOUT_MS = 240_000;
 
+// Sent as a Bearer token when the backend has TRIALGUARD_API_TOKEN set.
+const API_TOKEN = process.env.NEXT_PUBLIC_TRIALGUARD_API_TOKEN;
+
 export class ApiError extends Error {
   constructor(message: string) {
     super(message);
@@ -108,6 +111,8 @@ export interface RoutingMetrics {
   symbolic_calls?: number;
   estimated_cloud_calls_saved: number;
   duration_sec: number;
+  provider_used?: string;
+  used_fallback?: boolean;
   [key: string]: unknown;
 }
 
@@ -135,6 +140,8 @@ export interface AnalysisResponse {
   duration_seconds: number;
   routing_metrics: RoutingMetrics;
   signals: AnalysisSignal[];
+  provider_used?: string;
+  used_fallback?: boolean;
 }
 
 export interface ReviewQueueItem {
@@ -255,11 +262,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (API_TOKEN) headers.Authorization = `Bearer ${API_TOKEN}`;
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
       cache: "no-store",
@@ -267,11 +278,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new ApiTimeoutError(
-        `Request timed out after ${Math.round(timeoutMs / 1000)} seconds. The MOSAIC API did not respond in time.`,
+        `Request timed out after ${Math.round(timeoutMs / 1000)} seconds. The TrialGuard API did not respond in time.`,
       );
     }
     throw new ApiConnectionError(
-      `Cannot connect to the MOSAIC API at ${API_BASE_URL}. Check that the backend is running.`,
+      `Cannot connect to the TrialGuard API at ${API_BASE_URL}. Check that the backend is running.`,
     );
   } finally {
     clearTimeout(timer);

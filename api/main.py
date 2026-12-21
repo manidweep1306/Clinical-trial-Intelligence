@@ -30,12 +30,16 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 # CORSMiddleware allows browsers to call our API from different origins.
 # Without this, a browser at localhost:3000 cannot call our API at
 # localhost:8000 — CORS security blocks it.
 
 from api.routers import analysis, signals, review, memory
 from api.dependencies import get_hitl_gate, get_procedural_store
+from api.rate_limit import limiter
+from config.database import close_pool, get_pool, init_pool
 from config.settings import settings
 from config.logging_config import setup_logging
 
@@ -58,7 +62,7 @@ async def lifespan(app: FastAPI):
     Manages application startup and shutdown.
 
     STARTUP (before yield):
-    - Initialises default agent procedures in Cloud SQL
+    - Initialises default agent procedures in Supabase Postgres
     - Logs that the API is ready
 
     SHUTDOWN (after yield):
@@ -67,8 +71,16 @@ async def lifespan(app: FastAPI):
 
     # ── STARTUP ─────────────────────────────────────────────────────────
     logger.info("=" * 60)
-    logger.info("MOSAIC API starting up...")
+    logger.info("TrialGuard API starting up...")
     logger.info("=" * 60)
+
+    try:
+        # One shared asyncpg pool for every router and store.
+        await init_pool()
+        logger.info("Shared database pool ready")
+    except Exception as e:
+        # Log but do not crash — health reports a degraded status instead.
+        logger.error(f"Shared database pool failed | error={e}")
 
     try:
         # Initialise default procedures for all agents.
@@ -83,7 +95,7 @@ async def lifespan(app: FastAPI):
         # Agents will still work, just without default procedures.
         logger.error(f"Failed to initialise procedures | error={e}")
 
-    logger.info("MOSAIC API ready | version=0.1.0")
+    logger.info("TrialGuard API ready | version=0.1.0")
     logger.info("=" * 60)
 
     yield
@@ -91,7 +103,7 @@ async def lifespan(app: FastAPI):
     # Everything below runs at shutdown.
 
     # ── SHUTDOWN ─────────────────────────────────────────────────────────
-    logger.info("MOSAIC API shutting down...")
+    logger.info("TrialGuard API shutting down...")
 
     try:
         # Close the HITL gate connection pool.
@@ -101,7 +113,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Error closing HITLGate | error={e}")
 
-    logger.info("MOSAIC API shutdown complete")
+    try:
+        # Close the one shared pool last, after every store is done.
+        await close_pool()
+    except Exception as e:
+        logger.error(f"Error closing shared pool | error={e}")
+
+    logger.info("TrialGuard API shutdown complete")
 
 
 ##############################################################################
@@ -109,11 +127,12 @@ async def lifespan(app: FastAPI):
 ##############################################################################
 
 app = FastAPI(
-    title="MOSAIC — Clinical Trial Intelligence API",
+    title="TrialGuard — Clinical Trial Intelligence API",
     description=(
-        "Multi-Agent Operating System for AI Cognition. "
+        "TrialGuard: A Neuro-Symbolic Multi-Agent System for "
+        "Cross-Jurisdiction Clinical Trial Compliance. "
         "Detects research integrity signals across clinical trials "
-        "using 6 specialist AI agents running in parallel on GCP."
+        "using six specialist agents and a deterministic rule tier."
     ),
     version="0.1.0",
     lifespan=lifespan,
@@ -126,6 +145,10 @@ app = FastAPI(
     redoc_url="/redoc",
     # Alternative ReDoc documentation at http://localhost:8000/redoc
 )
+
+# slowapi rate limiting. The per-route limit is set on POST /analyze.
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
 ##############################################################################
@@ -225,39 +248,32 @@ app.include_router(
     "/api/v1/health",
     summary="System health check",
     description="Returns system status including database connectivity "
-                "and queue depth. Called by Cloud Run to verify the "
+                "and queue depth. Called by Render to verify the "
                 "container is healthy before routing traffic.",
     tags=["System"],
 )
 async def health_check():
     """
-    Returns the health status of the MOSAIC system.
+    Returns the health status of the TrialGuard system.
 
-    Cloud Run calls this endpoint automatically to check if the
-    container is healthy. If this returns non-200, Cloud Run marks
+    Render calls this endpoint automatically to check if the
+    container is healthy. If this returns non-200, Render marks
     the instance as unhealthy and stops routing traffic to it.
     """
 
-    import asyncpg
     db_status   = "connected"
     signals_count = 0
     pending_count = 0
     episodes_count = 0
 
     try:
-        pool = await asyncpg.create_pool(
-            host=settings.db_host, port=settings.db_port,
-            database=settings.db_name, user=settings.db_user,
-            password=settings.db_password, min_size=1, max_size=3,
-            statement_cache_size=0,
-        )
+        pool = await get_pool()
         async with pool.acquire() as conn:
             signals_count  = await conn.fetchval("SELECT COUNT(*) FROM signals") or 0
             pending_count  = await conn.fetchval(
                 "SELECT COUNT(*) FROM hitl_reviews WHERE decision = 'pending'"
             ) or 0
             episodes_count = await conn.fetchval("SELECT COUNT(*) FROM episodes") or 0
-        await pool.close()
 
     except Exception as e:
         db_status = f"disconnected: {str(e)}"
@@ -265,7 +281,7 @@ async def health_check():
 
     return {
         "status":   "healthy" if db_status == "connected" else "degraded",
-        "app":      "MOSAIC",
+        "app":      "TrialGuard",
         "version":  "0.1.0",
         "database": db_status,
         "details": {
@@ -285,7 +301,7 @@ async def health_check():
 async def root():
     """Root endpoint — confirms the API is running."""
     return {
-        "message": "MOSAIC Clinical Trial Intelligence API",
+        "message": "TrialGuard Clinical Trial Intelligence API",
         "version": "0.1.0",
         "docs":    "/docs",
         "health":  "/api/v1/health",

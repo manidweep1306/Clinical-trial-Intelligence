@@ -48,6 +48,10 @@ class MosaicState(TypedDict):
     agents_to_run: list[str]
     error_log:        Annotated[list, _merge_lists]
 
+    # Notes about checks that could not run, such as a literature check
+    # skipped because PubMed has no indexed article.
+    literature_notes: Annotated[list[str], _merge_lists]
+
     # ── SUPERVISOR OUTPUTS ─────────────────────────────────────
     final_brief:  str
     run_complete: bool

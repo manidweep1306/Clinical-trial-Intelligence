@@ -36,9 +36,9 @@ import logging
 
 import sys
 # sys.stdout is the standard output stream — the terminal.
-# We write all logs to stdout so Cloud Run captures them automatically.
-# Cloud Run reads stdout and sends it to Google Cloud Logging.
-# No log files needed — Cloud Run handles storage for us.
+# We write all logs to stdout so Render captures them automatically.
+# Render reads stdout and sends it to the Render log stream.
+# No log files needed — Render handles storage for us.
 
 
 def setup_logging(name: str) -> logging.Logger:
@@ -92,11 +92,11 @@ def setup_logging(name: str) -> logging.Logger:
     handler = logging.StreamHandler(sys.stdout)
     # StreamHandler sends log lines to a stream.
     # sys.stdout means: send them to the terminal (standard output).
-    # This is the right choice for Cloud Run because:
-    #   - Cloud Run automatically captures everything written to stdout
-    #   - It sends it to Google Cloud Logging
-    #   - We can see it in the GCP Console logs tab in real time
-    # If we wrote to a file instead, Cloud Run would never see the logs.
+    # This is the right choice for Render because:
+    #   - Render automatically captures everything written to stdout
+    #   - It sends it to the Render log stream
+    #   - We can see it in the Render dashboard logs tab in real time
+    # If we wrote to a file instead, Render would never see the logs.
 
     # ── FORMATTER ─────────────────────────────────────────────
     formatter = logging.Formatter(

@@ -1,9 +1,9 @@
-"""Seed the MOSAIC demo corpus with real completed trials from 2019-2023.
+"""Seed the TrialGuard demo corpus with real completed trials from 2019-2023.
 
 Fetches completed studies from ClinicalTrials.gov, keeps the ones whose
 primary completion date falls inside 2019-2023, favours studies without
 posted results, spreads the picks across different sponsors, and saves
-them with the normal GCSStore. Then it writes the chosen NCT IDs to a
+them with the normal LocalStore. Then it writes the chosen NCT IDs to a
 text file so the processing step can process only this new batch.
 
 Run from the repository root:
@@ -19,7 +19,7 @@ from pathlib import Path
 from config.logging_config import setup_logging
 from ingestion.clinical_trials_client import ClinicalTrialsClient
 from ingestion.document_parser import DocumentParser, ParsedStudy
-from ingestion.gcs_store import GCSStore
+from ingestion.local_store import LocalStore
 
 logger = setup_logging(__name__)
 
@@ -94,7 +94,7 @@ async def seed(
     ids_file: Path,
 ) -> None:
     parser = DocumentParser()
-    store = GCSStore()
+    store = LocalStore()
 
     async with ClinicalTrialsClient() as client:
         raw_studies = await client.search_studies(

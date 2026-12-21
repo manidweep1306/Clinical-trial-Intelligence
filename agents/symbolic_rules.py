@@ -38,6 +38,7 @@ from datetime import date
 
 import asyncpg
 
+from config.database import get_pool
 from config.settings import settings
 from config.logging_config import setup_logging
 
@@ -154,28 +155,16 @@ def record_timing(rule_name: str, db_ms: float, eval_ms: float) -> None:
 
 
 async def _get_pool() -> asyncpg.Pool:
-    """Return the shared Supabase pool (statement cache off, as Supabase needs)."""
+    """Return the one shared pool from config/database.py."""
     global _pool
-    async with _pool_lock:
-        if _pool is None or _pool._closed:
-            _pool = await asyncpg.create_pool(
-                host=settings.db_host,
-                port=settings.db_port,
-                database=settings.db_name,
-                user=settings.db_user,
-                password=settings.db_password,
-                min_size=1,
-                max_size=2,
-                statement_cache_size=0,
-            )
+    if _pool is None or _pool.is_closing():
+        _pool = await get_pool()
     return _pool
 
 
 async def close_pool() -> None:
-    """Close the pool at shutdown."""
+    """Drop the local reference; the app lifespan closes the pool."""
     global _pool
-    if _pool is not None and not _pool._closed:
-        await _pool.close()
     _pool = None
 
 

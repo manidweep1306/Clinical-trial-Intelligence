@@ -8,25 +8,18 @@
 ##############################################################################
 
 
-import asyncpg
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 from api.schemas import SignalResponse
-from api.dependencies import get_hitl_gate
-from config.settings import settings
+from config.database import get_pool
 from config.logging_config import setup_logging
 
 logger = setup_logging(__name__)
 router = APIRouter()
 
 
-async def _get_pool():
-    """Creates a direct asyncpg pool for signal queries."""
-    return await asyncpg.create_pool(
-        host=settings.db_host, port=settings.db_port,
-        database=settings.db_name, user=settings.db_user,
-        password=settings.db_password, min_size=1, max_size=3,
-        statement_cache_size=0,
-    )
+async def _get_signal_pool():
+    """Returns the one shared asyncpg pool for signal queries."""
+    return await get_pool()
 
 
 @router.get(
@@ -48,56 +41,49 @@ async def list_signals(
     Results ordered newest first.
     """
 
-    pool = await _get_pool()
+    # The pool is shared; no per-request close.
+    pool = await _get_signal_pool()
 
-    try:
-        async with pool.acquire() as conn:
+    async with pool.acquire() as conn:
 
-            # Build query dynamically based on which filters were provided
-            conditions = []
-            params     = []
-            idx        = 1
-            # Same dynamic query building pattern as vector_store.py —
-            # only add WHERE conditions for filters that were actually provided.
+        # Build query dynamically based on which filters were provided
+        conditions = []
+        params     = []
+        idx        = 1
+        # Only add WHERE conditions for filters that were actually provided.
 
-            if agent:
-                conditions.append(f"agent = ${idx}")
-                params.append(agent)
-                idx += 1
+        if agent:
+            conditions.append(f"agent = ${idx}")
+            params.append(agent)
+            idx += 1
 
-            if signal_type:
-                conditions.append(f"signal_type = ${idx}")
-                params.append(signal_type)
-                idx += 1
+        if signal_type:
+            conditions.append(f"signal_type = ${idx}")
+            params.append(signal_type)
+            idx += 1
 
-            if status:
-                conditions.append(f"status = ${idx}")
-                params.append(status)
-                idx += 1
+        if status:
+            conditions.append(f"status = ${idx}")
+            params.append(status)
+            idx += 1
 
-            where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-            # If no filters provided, where_clause = "" (no filtering).
-            # If filters provided, where_clause = "WHERE agent = $1 AND ..."
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        # If no filters provided, where_clause = "" (no filtering).
 
-            params.append(limit)
-            query = f"""
-                SELECT signal_id, nct_id, agent, signal_type,
-                       summary, confidence, status,
-                       created_at::text as created_at
-                FROM signals
-                {where_clause}
-                ORDER BY created_at DESC
-                LIMIT ${idx}
-            """
+        params.append(limit)
+        query = f"""
+            SELECT signal_id, nct_id, agent, signal_type,
+                   summary, confidence, status,
+                   created_at::text as created_at
+            FROM signals
+            {where_clause}
+            ORDER BY created_at DESC
+            LIMIT ${idx}
+        """
 
-            rows = await conn.fetch(query, *params)
+        rows = await conn.fetch(query, *params)
 
-        return [dict(row) for row in rows]
-
-    finally:
-        await pool.close()
-        # Always close the pool — release database connections.
-        # "finally" runs even if an exception occurred above.
+    return [dict(row) for row in rows]
 
 
 @router.get(
@@ -108,28 +94,25 @@ async def list_signals(
 async def get_signal(signal_id: str):
     """Returns the complete details of one specific signal."""
 
-    pool = await _get_pool()
+    # The pool is shared; no per-request close.
+    pool = await _get_signal_pool()
 
-    try:
-        async with pool.acquire() as conn:
-            row = await conn.fetchrow(
-                """
-                SELECT signal_id, nct_id, agent, signal_type,
-                       summary, evidence, confidence, status,
-                       created_at::text as created_at
-                FROM signals
-                WHERE signal_id = $1
-                """,
-                signal_id,
-            )
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT signal_id, nct_id, agent, signal_type,
+                   summary, evidence, confidence, status,
+                   created_at::text as created_at
+            FROM signals
+            WHERE signal_id = $1
+            """,
+            signal_id,
+        )
 
-        if not row:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Signal {signal_id} not found.",
-            )
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Signal {signal_id} not found.",
+        )
 
-        return dict(row)
-
-    finally:
-        await pool.close()
+    return dict(row)

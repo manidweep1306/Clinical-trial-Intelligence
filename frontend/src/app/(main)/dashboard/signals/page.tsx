@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SignalsRegistry } from "./_components/signals-registry";
 
 export const metadata: Metadata = {
-  title: "Signals Registry — MOSAIC+",
+  title: "Signals Registry — TrialGuard",
   description: "Browse, filter, and inspect integrity signals detected across clinical trials.",
 };
 

@@ -64,7 +64,7 @@ logger = setup_logging(__name__)
 #
 # These two classes define exactly what a "study" and a "paper"
 # look like INSIDE our system — after cleaning.
-# Every other file in MOSAIC works with these clean shapes,
+# Every other file in TrialGuard works with these clean shapes,
 # never with the raw API data directly.
 # ─────────────────────────────────────────────────────────────
 

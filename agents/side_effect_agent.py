@@ -41,7 +41,11 @@ from tools.search_tools import (
 from tools.clinical_tools import fetch_study_details
 from tools.pubmed_tools import fetch_papers_for_trial, compare_filing_vs_papers
 from config.logging_config import setup_logging
-from agents.response_utils import extract_text
+from agents.response_utils import (
+    NO_PUBMED_NOTE,
+    extract_text,
+    pubmed_result_is_empty,
+)
 from agents.router import get_llm_for_agent, invoke_llm
 
 logger = setup_logging(__name__)
@@ -80,7 +84,7 @@ async def side_effect_node(state: MosaicState) -> dict:
         procedures      = await _procedural.get_procedures(AGENT_NAME)
         procedures_text = "\n".join(f"- {r}" for r in procedures)
 
-        system_prompt = f"""You are the Side Effect Checker Agent for MOSAIC.
+        system_prompt = f"""You are the Side Effect Checker Agent for TrialGuard.
 
 YOUR MISSION:
 Find cases where official clinical trial safety reports DISAGREE with
@@ -142,6 +146,7 @@ Begin safety comparison now. Prioritise patient safety — when in doubt, flag i
         ]
 
         signals_found  = []
+        literature_notes: list[str] = []
         max_iterations = 10
 
         for iteration in range(max_iterations):
@@ -156,6 +161,9 @@ Begin safety comparison now. Prioritise patient safety — when in doubt, flag i
 
             for tool_call in response.tool_calls:
                 tool_result = await _execute_tool(tool_call, AGENT_TOOLS)
+                if pubmed_result_is_empty(tool_call.get("name", ""), tool_result):
+                    if NO_PUBMED_NOTE not in literature_notes:
+                        literature_notes.append(NO_PUBMED_NOTE)
                 messages.append(
                     HumanMessage(content=f"Tool result for {tool_call['name']}:\n{tool_result}")
                 )
@@ -171,6 +179,7 @@ Begin safety comparison now. Prioritise patient safety — when in doubt, flag i
         return {
             "signals":          state.get("signals", []) + signals_found,
             "agents_activated": state.get("agents_activated", []) + [AGENT_NAME],
+            "literature_notes": literature_notes,
         }
 
     except Exception as e:

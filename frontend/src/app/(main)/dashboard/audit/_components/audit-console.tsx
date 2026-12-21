@@ -20,6 +20,7 @@ import {
   ApiTimeoutError,
   errorMessage,
   frameworkLabel,
+  getHealth,
   LOCAL_TIER_AGENTS,
   REGULATORY_FRAMEWORKS,
   type AnalysisResponse,
@@ -80,7 +81,7 @@ function buildDossierHtml(result: AnalysisResponse, query: string): string {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>MOSAIC+ Regulatory Audit Dossier</title>
+<title>TrialGuard Regulatory Audit Dossier</title>
 <style>
   body { font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; margin: 32px; font-size: 12px; line-height: 1.5; }
   h1 { font-size: 20px; margin: 0 0 4px; }
@@ -100,7 +101,7 @@ function buildDossierHtml(result: AnalysisResponse, query: string): string {
 </style>
 </head>
 <body>
-  <h1>MOSAIC+ Regulatory Audit Dossier</h1>
+  <h1>TrialGuard Regulatory Audit Dossier</h1>
   <div class="muted">Generated ${escapeHtml(generatedAt)}</div>
   <dl class="meta">
     <dt>Run ID</dt><dd>${escapeHtml(result.run_id)}</dd>
@@ -169,7 +170,28 @@ export function AuditConsole() {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const [error, setError] = useState<{ message: string; isTimeout: boolean } | null>(null);
+  const [waking, setWaking] = useState(false);
   const startRef = useRef<number>(0);
+
+  // The free-tier backend sleeps after 15 minutes. If the first health call
+  // takes more than 3 seconds, say that it is waking instead of showing 0s.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (!cancelled) setWaking(true);
+    }, 3000);
+    getHealth()
+      .catch(() => undefined)
+      .finally(() => {
+        cancelled = true;
+        clearTimeout(timer);
+        setWaking(false);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -233,7 +255,7 @@ export function AuditConsole() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `mosaic-dossier-${result.run_id.slice(0, 8)}.json`;
+    anchor.download = `trialguard-dossier-${result.run_id.slice(0, 8)}.json`;
     anchor.click();
     URL.revokeObjectURL(url);
   }
@@ -246,9 +268,19 @@ export function AuditConsole() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Audit Console</h1>
         <p className="text-muted-foreground text-sm">
-          Trigger a full MOSAIC+ analysis run. Specialist agents run in parallel and return a compiled executive brief.
+          Trigger a full TrialGuard analysis run. Specialist agents run in parallel and return a compiled executive brief.
         </p>
       </div>
+
+      {waking && (
+        <Alert>
+          <Clock />
+          <AlertTitle>Waking up backend server (30–50s on free tier)...</AlertTitle>
+          <AlertDescription>
+            The Render free tier sleeps after 15 minutes of inactivity. The first request wakes it.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardHeader>
@@ -383,12 +415,12 @@ export function AuditConsole() {
               icon={Binary}
             />
             <RoutingKpi
-              label="Cloud Calls Saved"
+              label="Estimated Cloud Calls Saved"
               value={routing?.estimated_cloud_calls_saved ?? 0}
               hint={
                 routing?.agents_skipped?.length
-                  ? `${routing.agents_skipped.length} agents skipped · local calls avoided`
-                  : "Estimated cloud calls avoided"
+                  ? `Heuristic: 7 × ${routing.agents_skipped.length} skipped agents + local calls avoided`
+                  : "Heuristic: 7 × skipped agents + local calls avoided"
               }
               icon={Save}
             />
@@ -408,6 +440,13 @@ export function AuditConsole() {
                 <Badge variant="outline" className="gap-1 font-normal">
                   {auditedFramework}
                 </Badge>
+                {result.used_fallback && (
+                  <Badge variant="destructive" className="gap-1 font-normal">
+                    {result.provider_used === "deterministic_fallback"
+                      ? "Deterministic fallback"
+                      : `Fallback: ${result.provider_used ?? "unknown"}`}
+                  </Badge>
+                )}
               </CardTitle>
               <CardDescription>
                 {result.total_signals} signals found · {result.signals_requiring_review} sent to human review ·{" "}

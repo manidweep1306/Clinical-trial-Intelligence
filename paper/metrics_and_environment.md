@@ -72,7 +72,7 @@ read from the `studies` table.
 
 | Jurisdiction | Status rule | Window | Flag when | Independent flags | Rule flags | TP | FP | FN | Result |
 |---|---|---|---|---|---|---|---|---|---|
-| US_FDAAA_801 | COMPLETED only, TERMINATED exempt | 365 days | `days_overdue > 365` | 71 | 71 | 71 | 0 | 0 | PASS |
+| US_FDAAA_801 | COMPLETED only, TERMINATED exempt | 365 days | `days_overdue >= 365` | 71 | 71 | 71 | 0 | 0 | PASS |
 | IN_NDCTR_2019 | COMPLETED or TERMINATED | 180 days | `days_overdue >= 0` | 83 | 83 | 83 | 0 | 0 | PASS |
 
 - Set match, `days_overdue` match, jurisdiction field and citation string all

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { InstitutionalMemory } from "./_components/institutional-memory";
 
 export const metadata: Metadata = {
-  title: "Institutional Memory — MOSAIC+",
+  title: "Institutional Memory — TrialGuard",
   description: "Inspect agent reasoning rules and search past reasoning episodes.",
 };
 

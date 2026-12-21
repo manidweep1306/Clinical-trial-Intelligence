@@ -6,7 +6,7 @@
 #   from the ClinicalTrials.gov API during an analysis run.
 #
 # WAIT — DIDN'T WE ALREADY DOWNLOAD STUDY DATA DURING INGESTION?
-#   Yes — and that data lives in our Cloud SQL database.
+#   Yes — and that data lives in our Supabase Postgres database.
 #   So why do we need these tools?
 #
 #   Three reasons:

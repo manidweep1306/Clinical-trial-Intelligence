@@ -6,18 +6,18 @@
 #   It is the second major pipeline you run after run_ingestion.py.
 #
 # WHAT IT DOES IN ORDER:
-#   1. Reads all cleaned study files from Google Cloud Storage
-#   2. Saves each study's metadata into the Cloud SQL studies table
+#   1. Reads all cleaned study files from local JSON storage
+#   2. Saves each study's metadata into the Supabase Postgres studies table
 #      (required first because chunks have a foreign key to studies)
 #   3. Splits each study's text into overlapping chunks (chunker.py)
 #   4. Converts each chunk into 1536 numbers via OpenAI (embedder.py)
-#   5. Saves chunks + embeddings into Cloud SQL chunks table (vector_store.py)
+#   5. Saves chunks + embeddings into Supabase Postgres chunks table (vector_store.py)
 #
 # WHY THIS ORDER MATTERS:
 #   chunks table has: nct_id REFERENCES studies(nct_id)
 #   This is a foreign key constraint — it means we CANNOT save a chunk
 #   for a study that does not yet exist in the studies table.
-#   So we ALWAYS save study metadata to Cloud SQL BEFORE saving chunks.
+#   So we ALWAYS save study metadata to Supabase Postgres BEFORE saving chunks.
 #   Getting this order wrong causes ForeignKeyViolationError on every insert.
 #
 # SHOULD YOU RUN THIS FILE DIRECTLY?
@@ -28,7 +28,7 @@
 #
 # WHAT OUTPUT TO EXPECT:
 #   2024-03-15 14:32:11 | INFO | Starting MOSAIC processing pipeline
-#   2024-03-15 14:32:11 | INFO | Found 150 studies in GCS
+#   2024-03-15 14:32:11 | INFO | Found 150 studies in local storage
 #   2024-03-15 14:32:15 | INFO | Loaded 150 studies successfully
 #   2024-03-15 14:32:15 | INFO | Inserted 150 studies into database
 #   2024-03-15 14:32:16 | INFO | Chunked all studies | total_chunks=312
@@ -49,7 +49,7 @@ import asyncio
 from pathlib import Path
 
 from ingestion.document_parser import ParsedStudy
-from ingestion.gcs_store import GCSStore
+from ingestion.local_store import LocalStore
 from processing.chunker import Chunker
 from processing.embedder import Embedder
 from processing.vector_store import VectorStore
@@ -62,29 +62,29 @@ async def run_processing(selected_nct_ids: list[str] | None = None):
     """
     Runs the complete processing pipeline from start to finish.
 
-    Reads cleaned studies from GCS, chunks them, embeds them via
-    OpenAI, and stores everything in Cloud SQL for agent search.
+    Reads cleaned studies from local storage, chunks them, embeds them via
+    OpenAI, and stores everything in Supabase Postgres for agent search.
     """
-    gcs_store = GCSStore()
+    local_store = LocalStore()
     chunker = Chunker()
     embedder = Embedder()
-    logger.info("Loading parsed studies from GCS...")
-    nct_ids = await gcs_store.list_processed_studies()
+    logger.info("Loading parsed studies from local storage...")
+    nct_ids = await local_store.list_processed_studies()
     if selected_nct_ids:
         # Process only the requested batch. This keeps a demo run small
         # and avoids re-embedding every study already in local storage.
         available = set(nct_ids)
         nct_ids = [nct for nct in selected_nct_ids if nct in available]
         logger.info(f"Restricted processing to {len(nct_ids)} selected studies")
-    # Ask GCS for a list of every NCT ID we saved during ingestion.
+    # Ask local storage for a list of every NCT ID we saved during ingestion.
     # Returns something like: ["NCT04788680", "NCT02208921", ...]
-    logger.info(f"Found {len(nct_ids)} studies in GCS")
+    logger.info(f"Found {len(nct_ids)} studies in local storage")
     
     studies : list[ParsedStudy] = []
     for nct_id in nct_ids:
-        study = await gcs_store.load_parsed_study(nct_id)
+        study = await local_store.load_parsed_study(nct_id)
         # Load the full ParsedStudy object for each NCT ID.
-        # This reads the processed/studies/NCT*.json file from GCS
+        # This reads the processed/studies/NCT*.json file from local storage
         # and rebuilds it as a Pydantic ParsedStudy object.
         if study:
             studies.append(study)
@@ -97,13 +97,13 @@ async def run_processing(selected_nct_ids: list[str] | None = None):
         # error occurs halfway through. This is the correct way
         # to use VectorStore — never open it manually.
 
-        # ── STEP 2: SAVE STUDY METADATA TO CLOUD SQL ──────────
+        # ── STEP 2: SAVE STUDY METADATA TO POSTGRES ───────────
         # IMPORTANT: We MUST do this BEFORE saving chunks.
         # The chunks table has a foreign key to the studies table.
         # If we try to save chunks first, every insert will fail
         # with ForeignKeyViolationError because the studies do
         # not exist in the database yet.
-        logger.info("Saving study metadata to Cloud SQL...")
+        logger.info("Saving study metadata to Supabase Postgres...")
 
         studies_saved = 0
         for study in studies:
@@ -133,7 +133,7 @@ async def run_processing(selected_nct_ids: list[str] | None = None):
                 studies_saved += 1
 
         logger.info(
-            f"Studies saved to Cloud SQL | "
+            f"Studies saved to Supabase Postgres | "
             f"saved={studies_saved} | "
             f"total={len(studies)}"
         )
@@ -160,8 +160,8 @@ async def run_processing(selected_nct_ids: list[str] | None = None):
 
         logger.info(f"Total chunks embedded: {len(embedded_chunks)}")
 
-        # ── STEP 5: SAVE CHUNKS TO CLOUD SQL ──────────────────
-        logger.info("Saving embedded chunks to Cloud SQL...")
+        # ── STEP 5: SAVE CHUNKS TO POSTGRES ───────────────────
+        logger.info("Saving embedded chunks to Supabase Postgres...")
 
         chunks_stored = await vector_store.save_embedded_chunks(embedded_chunks)
         # save_embedded_chunks() inserts every EmbeddedChunk into the

@@ -100,7 +100,7 @@ async def track_record_node(state: MosaicState) -> dict:
         procedures      = await _procedural.get_procedures(AGENT_NAME)
         procedures_text = "\n".join(f"- {r}" for r in procedures)
 
-        system_prompt = f"""You are the Track Record Agent for MOSAIC.
+        system_prompt = f"""You are the Track Record Agent for TrialGuard.
 
 YOUR MISSION:
 Evaluate research sponsor credibility based on their complete history

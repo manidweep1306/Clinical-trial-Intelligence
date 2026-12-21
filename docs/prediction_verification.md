@@ -1,6 +1,6 @@
 # Prediction Correctness Verification
 
-Run date: 2026-12-20
+Run date: 2026-12-21
 
 The script `eval/verify_predictions.py` reads the raw `studies` table from Supabase with its own connection and recomputes the expected flags from the fields only. It then compares that ground truth with the live output of `agents/symbolic_rules.missing_results_rule`.
 
@@ -10,7 +10,7 @@ Studies read from the table: 169.
 
 | Jurisdiction | Status rule | Reporting window | Flag when |
 |---|---|---|---|
-| US_FDAAA_801 | COMPLETED only, TERMINATED exempt | 365 days | days_overdue > 365 |
+| US_FDAAA_801 | COMPLETED only, TERMINATED exempt | 365 days | days_overdue >= 365 |
 | IN_NDCTR_2019 | COMPLETED or TERMINATED | 180 days | days_overdue >= 0 |
 
 ## Summary
@@ -29,9 +29,9 @@ Studies read from the table: 169.
 
 | NCT ID | Sponsor | Status | Completion | Days overdue |
 |---|---|---|---|---|
-| NCT00018252 | US Department of Veterans Affairs | COMPLETED | 2000-03 | 9425 |
-| NCT00094393 | National Human Genome Research Institute (NHGRI) | COMPLETED | 2018-05-22 | 2769 |
-| NCT00114452 | Mesoblast, Inc. | COMPLETED | 2006-10-04 | 7017 |
+| NCT00018252 | US Department of Veterans Affairs | COMPLETED | 2000-03 | 9426 |
+| NCT00094393 | National Human Genome Research Institute (NHGRI) | COMPLETED | 2018-05-22 | 2770 |
+| NCT00114452 | Mesoblast, Inc. | COMPLETED | 2006-10-04 | 7018 |
 
 ## IN_NDCTR_2019
 
@@ -42,9 +42,9 @@ Studies read from the table: 169.
 
 | NCT ID | Sponsor | Status | Completion | Days overdue |
 |---|---|---|---|---|
-| NCT00018252 | US Department of Veterans Affairs | COMPLETED | 2000-03 | 9610 |
-| NCT00094393 | National Human Genome Research Institute (NHGRI) | COMPLETED | 2018-05-22 | 2954 |
-| NCT00114452 | Mesoblast, Inc. | COMPLETED | 2006-10-04 | 7202 |
+| NCT00018252 | US Department of Veterans Affairs | COMPLETED | 2000-03 | 9611 |
+| NCT00094393 | National Human Genome Research Institute (NHGRI) | COMPLETED | 2018-05-22 | 2955 |
+| NCT00114452 | Mesoblast, Inc. | COMPLETED | 2006-10-04 | 7203 |
 
 ## Notes
 
@@ -57,5 +57,5 @@ Studies read from the table: 169.
 
 | Jurisdiction | Gate on days_overdue |
 |---|---|
-| US_FDAAA_801 | days_overdue > 365 |
+| US_FDAAA_801 | days_overdue >= 365 |
 | IN_NDCTR_2019 | days_overdue >= 0 (days_since_completion > 180) |

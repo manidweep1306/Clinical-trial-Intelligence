@@ -32,11 +32,11 @@ def _local_path(path: str) -> Path:
     return local_path
 
 
-class GCSStore:
-    """Local JSON-file storage using the existing GCSStore interface."""
+class LocalStore:
+    """Local JSON-file storage using the existing LocalStore interface."""
 
     def __init__(self):
-        logger.info("GCSStore initialised | root=%s", LOCAL_STORAGE_ROOT)
+        logger.info("LocalStore initialised | root=%s", LOCAL_STORAGE_ROOT)
 
     async def save_raw_study(self, nct_id: str, data: dict[str, Any]) -> str:
         path = f"{PREFIX_RAW_STUDIES}/{nct_id}.json"

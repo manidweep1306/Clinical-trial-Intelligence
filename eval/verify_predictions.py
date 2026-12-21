@@ -5,7 +5,7 @@ connection, parses `completion_date` itself, and recomputes the
 ground-truth flags for both jurisdictions:
 
   US_FDAAA_801  status COMPLETED, results_posted false,
-                days_overdue > 365, TERMINATED exempt.
+                days_overdue >= 365, TERMINATED exempt.
   IN_NDCTR_2019  results_posted false, days_since_completion > 180
                 (that is, days_overdue >= 0), TERMINATED not exempt.
 
@@ -19,7 +19,7 @@ jurisdictions and asserts an exact match on:
 
 A Markdown summary goes to docs/prediction_verification.md.
 
-Usage (from Clinical-trial-Intelligence-GCP):
+Usage (from TrialGuard):
     python eval/verify_predictions.py
 """
 
@@ -41,13 +41,14 @@ OUT_MD = REPO_ROOT / "docs" / "prediction_verification.md"
 # check never borrows the numbers it is supposed to test.
 WINDOWS = {"US_FDAAA_801": 365, "IN_NDCTR_2019": 180}
 # India flags a study from the first day past its 180-day deadline, so the
-# gate is `days_overdue >= 0` there. The US gate stays `days_overdue > 365`.
+# gate is `days_overdue >= 0` there. The US gate is `days_overdue >= 365`,
+# the same boundary the rule uses.
 GATES = {
-    "US_FDAAA_801": lambda days_overdue: days_overdue > 365,
+    "US_FDAAA_801": lambda days_overdue: days_overdue >= 365,
     "IN_NDCTR_2019": lambda days_overdue: days_overdue >= 0,
 }
 GATE_TEXT = {
-    "US_FDAAA_801": "days_overdue > 365",
+    "US_FDAAA_801": "days_overdue >= 365",
     "IN_NDCTR_2019": "days_overdue >= 0 (days_since_completion > 180)",
 }
 CITATIONS = {
@@ -234,7 +235,7 @@ def write_report(results, today, total_studies):
         "| Jurisdiction | Status rule | Reporting window | Flag when |",
         "|---|---|---|---|",
         "| US_FDAAA_801 | COMPLETED only, TERMINATED exempt | 365 days | "
-        "days_overdue > 365 |",
+        "days_overdue >= 365 |",
         "| IN_NDCTR_2019 | COMPLETED or TERMINATED | 180 days | "
         "days_overdue >= 0 |",
         "",
