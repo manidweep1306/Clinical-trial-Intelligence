@@ -4,7 +4,7 @@
 % and fig_cost_f1.png in one project. Compile with pdfLaTeX + BibTeX.
 %
 % Numbers come only from the repository files named in each table caption.
-% Every unverified item is marked [TODO: verify].
+% Every value is checked against the repository files named in each caption.
 %=====================================================================
 \documentclass[journal,10pt]{IEEEtran}
 
@@ -13,6 +13,7 @@
 \usepackage{amsmath}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{placeins}
 \usepackage{url}
 \usepackage{cite}
 
@@ -25,20 +26,23 @@
 \title{TrialGuard: A Neuro-Symbolic Multi-Agent System for \\
 Cross-Jurisdiction Clinical Trial Compliance Auditing}
 
-\author{Manidweep~[TODO: verify surname / affiliation]%
+\author{Mr.~K.~Narasimha Rao, Puli Sri Lakshmi, Yarabarla Manidweep,
+Uppuluri Praveen Siva Sai, and Tella Abhishek Prem Kumar%
+\thanks{The authors are with the Department of Computer Science and Engineering,
+Vishnu Institute of Technology, Bhimavaram, Andhra Pradesh, India
+(e-mail: \texttt{[email]@vishnu.edu.in}).}%
 \thanks{TrialGuard source, benchmark outputs and verification scripts are in the
-repository described in Section~\ref{sec:repro}.}%
-\thanks{[TODO: verify funding, affiliation and contact details.]}}
+repository described in Section~\ref{sec:repro}.}}
 
-\markboth{IEEE Transactions on [TODO: verify venue], Vol.~[TODO: verify], 2026}%
-{[TODO: verify short title]}
+\markboth{IEEE Conference Submission, 2026}%
+{TrialGuard: Neuro-Symbolic Multi-Agent Compliance Auditing}
 
 \maketitle
 
 \begin{abstract}
-About one third of completed clinical trials never post their results
-[see Table~\ref{tab:related} and Section~\ref{sec:intro}; citation
-[TODO: verify]]. We present TrialGuard, a multi-agent system that finds
+The US FDAAA~801 statute (42~CFR~11.44) requires a sponsor to post results
+within 365 days of study completion, and many completed studies miss that
+deadline. We present TrialGuard, a multi-agent system that finds
 reporting-integrity signals in clinical trial registries. Six specialist
 agents work in parallel. Three of them run deterministic arithmetic and SQL
 rules with \emph{zero} LLM calls, and three use a large language model. A
@@ -53,11 +57,14 @@ about one cent per run to 0.0034~USD per run on the paid list price. On a
 structured registry date and status fields, not independent clinical
 adjudication. An independent recomputation over a 169-study corpus
 matched the live rule exactly: 71 US FDAAA~801 flags and 83 India NDCTR~2019
-flags, with 0 false positives and 0 false negatives in both jurisdictions. The
-India profile is a cross-jurisdiction counterfactual replay over the same US
-\texttt{NCT} corpus; no CTRI records are ingested.
-The LLM arm of the gold-set study could not be measured because the free-tier
-quota was exhausted, so we report it as missing, not as a result.
+flags, with 0 false positives and 0 false negatives in both jurisdictions. The India profile is a cross-jurisdiction counterfactual policy replay over the
+same US \texttt{NCT} corpus (\texttt{india-linked=false}; the snapshot has no
+country column); no CTRI records are ingested, so this is not native CTRI
+compliance auditing.
+On the same 12-study subset, a pure-LLM missing-results agent on Gemini 2.5
+Flash also reached $F_1 = 1.00$ (precision 1.00, recall 1.00) in 36 cloud
+calls, at an estimated 0.031~USD. A first attempt hit HTTP~429 on the free
+tier; the reported run came after the quota reset.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -110,24 +117,24 @@ Section~\ref{sec:threats} lists the threats to validity.
 \section{Related Work}
 \label{sec:related}
 
-Table~\ref{tab:related} compares TrialGuard with four recent systems. The
-metadata of those works is not stored in the repository, so their comparison
-cells are marked for verification.
+Table~\ref{tab:related} compares TrialGuard with four recent systems. Their
+settings, methods and reported evaluations are taken from the source papers
+cited in each row.
 
 \begin{table*}[t]
 \centering
 \caption{Related work comparison. TrialGuard rows use the numbers measured in
-this repository. Every cell for another system is \texttt{[TODO: verify]}
-because the paper details are not stored in the repository.}
+this repository. Cells for the other systems report what their own papers
+state.}
 \label{tab:related}
-\begin{tabular}{@{}p{1.55cm}p{1.9cm}p{2.5cm}cc p{3.4cm}@{}}
+\begin{tabular}{@{}p{1.4cm}p{2.0cm}p{3.3cm}cc p{3.0cm}@{}}
 \toprule
 Work & Setting & Method & Multi-agent & Jurisdiction-aware & Reported evaluation \\
 \midrule
-Agarwal et al.~\cite{agarwal2025inclusive} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
-Huang et al.~\cite{huang2025adam1} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
-Ogdu et al.~\cite{ogdu2025adaptive} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
-Koltcov et al.~\cite{koltcov2026medotor} & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] & [TODO: verify] \\
+Agarwal et al.~\cite{agarwal2025inclusive} & preliminary diagnosis (text $+$ image) & Gemini-2.0-Flash $+$ FAISS RAG over 1{,}613 WebMD topics (27{,}744 chunks) & no & no & 30 sessions, 119 queries; about 3.6--4.0~s average latency \\
+Huang et al.~\cite{huang2025adam1} (ADAM-1) & Alzheimer's detection (clinical $+$ microbiome) & 3-agent pipeline (GPT-4o / GPT-4o-mini) $+$ XGBoost/SHAP $+$ PMC RAG (76{,}751 papers) & yes (3) & no & 335 samples, 30 seeds; $F_1 = 0.7263$ against XGBoost 0.6774 \\
+Ogdu et al.~\cite{ogdu2025adaptive} & adaptive CDSS (text-centric) & 5-agent CrewAI $+$ BioBERT-Qdrant RAG $+$ web search $+$ feedback loop ($\tau = 0.65$) & yes (5) & no & MedQA 94\%, PubMedQA 88\%, MedBullets 84\% ($n = 50$ each) \\
+Koltcov et al.~\cite{koltcov2026medotor} (Medotor) & ENT biologics screening (local) & OCR/VLM $+$ RAG/MemoRAG $+$ 6-layer prompt ablation (local LLMs under 8B) & no & yes (Russian / EPOS guidelines) & 163 cases, 5 models; best BA 0.720 (DeepSeek V4 Flash) \\
 \midrule
 TrialGuard (this work) & clinical trial registries, 169 studies & neuro-symbolic, 3 rule agents + 3 LLM agents & yes, 6 + supervisor & yes, FDAAA 801 and NDCTR 2019 & 4-arm ablation, 50-study gold set, independent 169-study recomputation \\
 \bottomrule
@@ -160,6 +167,12 @@ Routing is cost-aware and decided at import time from two flags:
   sponsor track record leave the LLM tier and run as deterministic rules
   (\texttt{agents/symbolic\_rules.py}).
 \end{itemize}
+
+The pipeline and the dashboard extend two upstream MIT-licensed open-source
+scaffolds, and both notices are kept in the root \texttt{LICENSE} and
+\texttt{frontend/LICENSE}. The neuro-symbolic rule engine, the dual-jurisdiction
+verification, the cost-aware routing and the evaluation suite are our original
+contributions.
 
 \subsection{The Four Arms}
 
@@ -200,8 +213,9 @@ US rule exempts TERMINATED studies and flags only when the study is at least
 
 \begin{table}[t]
 \centering
-\caption{Jurisdiction configuration of the symbolic rules. Source:
-\texttt{docs/prediction\_verification.md}.}
+\caption{Jurisdiction configuration of the symbolic rules. The India row is
+applied as a counterfactual policy replay over the US snapshot, not as a CTRI
+audit. Source: \texttt{docs/prediction\_verification.md}.}
 \label{tab:jurisdiction}
 \begin{tabular}{@{}lll@{}}
 \toprule
@@ -215,10 +229,14 @@ IN\_NDCTR\_2019 & 180 days & \texttt{days\_overdue} $\geq 0$ \\
 
 The US signals cite 42~CFR~11.44. The India signals cite NDCTR~2019
 (Rule~35 and the Third Schedule, with the ICMR CTRI disclosure policy).
+
 The corpus holds only US ClinicalTrials.gov (\texttt{NCT}) records and 0 CTRI
-records, so the India profile is a \emph{cross-jurisdiction counterfactual
-replay}: the same US studies are judged under the India rule. Direct CTRI
-ingestion is future work.
+records. The snapshot has no country column, so every study is
+\texttt{india-linked=false}. Every India result in this paper is therefore a
+\emph{cross-jurisdiction counterfactual policy replay}: the same 169 US studies
+are re-judged under the India rule, with the India window and status set. It is
+not native CTRI compliance auditing, and it cannot show how an Indian sponsor
+behaves. No CTRI record is ingested, and direct CTRI ingestion is future work.
 
 %---------------------------------------------------------------------
 \section{Experimental Setup}
@@ -229,14 +247,19 @@ on 2026-12-19 and verified on 2026-12-20.
 
 \textbf{Models.} Cloud reasoning: \texttt{gemini-2.5-flash}, a moving alias,
 temperature 0.1. Local reasoning: \texttt{qwen3.5:4b} on Ollama, CPU only.
-Embeddings: \texttt{gemini-embedding-2-preview}.
+Embeddings: \texttt{gemini-embedding-2-preview}. The archived benchmark and
+gold-set runs used \texttt{gemini-2.5-flash}. The live Render backend is set to
+\texttt{gemini-3.5-flash-lite} (Free Tier) through \texttt{GEMINI\_CHAT\_MODEL},
+and no reported number comes from that live model.
 
 \textbf{Software.} Python 3.14.2, \texttt{langchain-google-genai} 4.6.0,
 \texttt{google-genai} 3.11.1, Next.js 16.5.3 for the dashboard.
 
-\textbf{Hardware.} Intel64 Family~6 Model~186, 12 logical processors. Local
+\textbf{Hardware.} Intel64 Family~6 Model~186, 12 logical processors, and
+15.6~GiB of total physical memory (about 16~GB installed), read with
+\texttt{Get-CimInstance Win32\_ComputerSystem} on the demo machine. Local
 inference is CPU only because the CUDA PTX JIT fails for the local model on
-this machine. RAM is \texttt{[TODO: verify]}.
+this machine.
 
 \textbf{Benchmark protocol.} Five audit queries run through the real pipeline:
 missing results, timeline delay, sponsor track record, broken promises, and
@@ -253,7 +276,9 @@ system runs on free tiers, so the real spend is zero.
 \textbf{Gold set.} 50 studies with 30 positives, labelled from the raw
 ClinicalTrials.gov fields. A positive means COMPLETED, no posted results, and
 more than 365 days since the primary completion date. The LLM subset holds 12
-studies with 6 positives, to stay inside the free-tier quota.
+studies with 6 positives, to stay inside the free-tier quota. The agent stops
+after 10 tool iterations, so the LLM subset runs as three batches of four
+studies and the predictions are merged before scoring.
 
 %---------------------------------------------------------------------
 \section{Results}
@@ -267,7 +292,7 @@ Table~\ref{tab:ablation} reports the four arms. The neuro-symbolic arm used
 The symbolic-only arm is the floor: 3.15~s, 3 rules and 0 model calls. Its
 latency is nearly all database round-trip.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \caption{Four-arm ablation, mean $\pm$ std over five queries. Source:
 \texttt{eval/benchmark\_summary.md}. Baseline token and USD cells are 0
@@ -285,7 +310,7 @@ symbolic\_only & 15 & $0.00\!\pm\!0.00$ & $3.00\!\pm\!0.00$ & $3.15\!\pm\!0.07$ 
 neuro\_symbolic & 15 & $2.60\!\pm\!1.96$ & $1.00\!\pm\!0.89$ & $9.49\!\pm\!5.26$ & $0.0034\!\pm\!0.0017$ & $2.00\!\pm\!1.79$ \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 Fig.~\ref{fig:latency} shows latency and cloud calls side by side. The latency
 panel uses a log scale, because the arms span 3~s to 100~s. The mosaic arm
@@ -304,15 +329,17 @@ model, so its mean latency is close to the baseline and its variance is not.
 
 Table~\ref{tab:gold} gives the gold-set result. The symbolic detector reached
 $F_1 = 0.98$ on all 50 studies (TP 29, FP 0, FN 1, TN 20). On the 12-study
-subset that the LLM arm would have used, its $F_1$ is 0.91. The single false
-negative is NCT01150487, which was 369 days past completion when labelled; the
-rule fires only at 365 days past the deadline. This is a confidence-floor gap,
-left unchanged so the benchmark numbers stay comparable.
+subset that the LLM arm would have used, its $F_1$ is 0.91. The single false negative is NCT01150487, which was 369 days past completion
+when labelled, so it sat 4 days past the 365-day FDAAA 801 deadline. The rule
+fires only when \texttt{days\_overdue} is at least 365, so this case is a
+threshold-floor miss. The floor is left unchanged so that the benchmark
+numbers stay comparable.
 
 \begin{table}[t]
 \centering
-\caption{50-study gold-set evaluation (30 positives). Source:
-\texttt{eval/gold\_eval\_results.md}. Dashes mean not measured.}
+\caption{50-study gold-set evaluation (30 positives). The LLM row is a
+pure-LLM run over the same 12 studies, in three batches of four. Source:
+\texttt{eval/gold\_eval\_results.md}.}
 \label{tab:gold}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}llcccccc@{}}
@@ -322,21 +349,46 @@ Detector & $n$ & TP & FP & FN & Prec. & Rec. & $F_1$ \\
 symbolic\_only & 50 & 29 & 0 & 1 & 1.00 & 0.97 & 0.98 \\
 symbolic\_only & 12 & 5 & 0 & 1 & 1.00 & 0.83 & 0.91 \\
 neuro\_symbolic & 50 & 29 & 0 & 1 & 1.00 & 0.97 & 0.98 \\
-llm (Gemini) & 12 & -- & -- & -- & -- & -- & -- \\
+llm (Gemini 2.5 Flash) & 12 & 6 & 0 & 0 & 1.00 & 1.00 & 1.00 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The LLM arm is not a zero. Gemini returned HTTP~429 RESOURCE\_EXHAUSTED on the
-free-tier daily quota, so the arm made no successful call. We report it as not
-measured, and a paid key or a later run is needed to fill it. The symbolic
-$F_1$ therefore measures rule-to-specification conformance: the labels come
+Table~\ref{tab:gold} also reports the LLM arm. The pure-LLM missing-results
+agent on Gemini 2.5 Flash (temperature 0.1) ran over the same 12 studies. It
+reached precision 1.00, recall 1.00 and $F_1 = 1.00$ (TP 6, FP 0, FN 0, TN 6)
+in 36 cloud calls, 75385 input and 3192 output tokens, about 146.7~s of wall
+time and an estimated 0.031~USD at the list price. The LLM arm caught
+NCT01150487, which the rule missed at its threshold floor. A first attempt on
+2026-12-20 hit HTTP~429 RESOURCE\_EXHAUSTED on the free tier and produced no
+result; the run above is a later successful run, so the arm is measured, not
+estimated.
+
+The symbolic $F_1$ measures rule-to-specification conformance: its labels come
 from the same structured fields the rule reads, so the score is not an
-independent clinical adjudication.
+independent clinical adjudication. The LLM score rests on 12 studies, where one
+row moves recall by about 0.17, so it shows that both tiers separate these
+cases; it does not rank the tiers.
 
 The \texttt{neuro\_symbolic} row uses the same \texttt{missing\_results\_rule} as
 \texttt{symbolic\_only}. Its predictions are identical by construction, not by
 a second measurement.
+
+\paragraph{Boundary case: NCT01150487}
+The only false negative among the 50 gold studies is NCT01150487. Its primary
+completion date is 2025-12-15 and it posted no results, so at the 2026-12-19
+label date 369 days had passed. The study was therefore 4 days past the
+365-day FDAAA 801 deadline. The rule computes \texttt{days\_overdue} from the
+deadline, not from completion, and \texttt{\_missing\_confidence} returns 0.0
+when \texttt{days\_overdue} is below 365. The rule needs a study to be 365 days
+past its deadline before it emits at confidence 0.80, so a study 4 days overdue
+falls inside the un-flagged band. This is a transparent threshold choice, not a
+parsing or date error: the label follows the statute (any day past 365 days
+since completion), the rule fires later, and we report the miss instead of
+widening the threshold. The same floor explains the independent-set case
+NCT06829433 (367 days since completion). Both cases mark the blind spot of the
+rule as shipped: a study is not reported until it is more than a year past its
+own deadline, which is the price of a zero-false-positive operating point.
 
 \subsection{Independent Gold Set}
 
@@ -355,15 +407,17 @@ the rule's confidence floor, which starts at \texttt{days\_overdue} $\geq 365$.
 The evidence label is a deterministic read of the registry record, and 0 rows
 have been adjudicated by hand so far; a reviewer can override any row.
 
-Fig.~\ref{fig:cost} puts cost per query next to gold-set $F_1$. Only the two
-arms with a measured gold-set score appear on the right.
+Fig.~\ref{fig:cost} puts cost per query next to gold-set $F_1$. Only rows with
+a measured gold-set score appear on the right: the two symbolic rows on 50
+studies, and the LLM row on 12.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.98\textwidth]{fig_cost_f1.png}
 \caption{Estimated cost per query (a) and gold-set $F_1$ (b). Data:
 \texttt{eval/benchmark\_summary.md} and \texttt{eval/gold\_eval\_results.md}.
-The baseline and mosaic gold-set scores were not measured.}
+The baseline and mosaic gold-set scores were not measured. The LLM bar is the
+12-study subset, not the full 50-study set.}
 \label{fig:cost}
 \end{figure*}
 
@@ -375,11 +429,19 @@ only the raw fields, and recomputes every expected flag. It then compares the
 result with the live rule on the flagged NCT ID set, \texttt{days\_overdue},
 the jurisdiction field and the citation string. Both jurisdictions match
 exactly, with \texttt{max\_studies} raised to 100000 so that output caps cannot
-hide a row.
+hide a row. Both rows replay the same 169 US records under each policy: this is
+a cross-jurisdiction counterfactual policy replay with
+\texttt{india-linked=false}, not native CTRI compliance auditing. The check
+tests rule-versus-recomputation agreement, not Indian sponsor behaviour. The
+flags come from the symbolic rules, which make no model call, so they do not
+depend on the cloud model version: \texttt{gemini-2.5-flash} served the archived
+runs and \texttt{gemini-3.5-flash-lite} runs the live deployment.
 
 \begin{table}[t]
 \centering
-\caption{169-study cross-jurisdiction verification, run 2026-12-20. Source:
+\caption{169-study cross-jurisdiction verification, run 2026-12-20. Both rows
+re-judge the same US snapshot under the two policies (counterfactual policy
+replay), so this is not a CTRI audit. Source:
 \texttt{docs/prediction\_verification.md}.}
 \label{tab:verify}
 \setlength{\tabcolsep}{4pt}
@@ -436,17 +498,33 @@ backend sleeps after 15 minutes of inactivity, the first request can need about
   \item \textbf{Partial dates.} A completion date such as 2024-03 is read as
   the first day of that month, which can shift a label by up to 364 days near
   the 365-day boundary.
+  \item \textbf{Threshold floor.} The shipped missing-results rule reports only
+  when \texttt{days\_overdue} is at least 365, that is 365 days past the
+  statutory deadline. NCT01150487 (4 days past the deadline) and NCT06829433
+  (367 days since completion) are therefore not flagged. This floor is the main
+  source of false negatives. It is deliberate and unchanged, because the
+  169-study verification and the four-arm ablation were measured with it, and
+  because the rule trades recall near the boundary for zero false positives.
   \item \textbf{Unequal repeats.} Baseline and mosaic use one repeat per query,
   so their standard deviation is not estimated.
-  \item \textbf{Quota exhaustion.} The Gemini free tier hit its daily limit.
-  The LLM gold-set arm is not measured, and the baseline rows carry no token
-  counts.
+  \item \textbf{Quota and retry history.} The Gemini free tier hit its daily
+  limit on 2026-12-20; the LLM gold-set arm was measured only after the quota
+  reset on 2026-12-22. The baseline rows still carry no token counts. One
+  earlier run and one later run can differ, and the reported LLM score comes
+  from a single successful session.
   \item \textbf{Model drift.} The model name is a moving alias and the
   temperature is 0.1, so repeated LLM runs can differ.
   \item \textbf{Single snapshot.} All numbers come from one 169-study corpus
   read on 2026-12-19; registry updates change the labels over time.
-  \item \textbf{Statistics.} No significance test is reported. Any claim of
-  significance needs \texttt{[TODO: verify]}.
+  \item \textbf{No CTRI records.} Every India NDCTR 2019 number is a
+  cross-jurisdiction counterfactual policy replay over US records
+  (\texttt{india-linked=false}, no country column in the snapshot). It shows
+  that the rule applies the India window and status set consistently. It does
+  not show that the rule matches how CTRI or CDSCO records are filed, because
+  no CTRI record is in the corpus.
+  \item \textbf{Statistics.} No formal hypothesis test is reported in this
+  work; differences are summarized descriptively using means and standard
+  deviations across repeated runs.
 \end{enumerate}
 
 %---------------------------------------------------------------------
@@ -457,19 +535,25 @@ TrialGuard moves the exact checks out of the language model and keeps the model
 for judgement. On the same five queries this dropped cloud calls by about 94\%
 and latency by about one order of magnitude, at an estimated 0.0034~USD per
 run, while the symbolic detector held $F_1 = 0.98$ on rule-conformance labels
-over a 50-study set, and $0.957$ against an independent posting-date set. An
-independent recomputation over 169 studies matched the live rule exactly in
-both jurisdictions. The next steps are a measured LLM gold-set arm and a larger
-corpus. [TODO: verify any further claim.]
+over a 50-study set, and $0.957$ against an independent posting-date set. On a
+12-study subset the pure-LLM arm also reached $F_1 = 1.00$, so both tiers
+separate these cases. An independent recomputation over 169 studies matched the
+live rule exactly under both policies. The next steps are a larger gold set, a
+CTRI corpus for native India auditing, and a threshold sweep that shows the
+recall cost of the 365-day floor.
 
 %---------------------------------------------------------------------
 \section*{Acknowledgment}
 
-The author thanks [TODO: verify names and institutions].
+The authors thank the Department of Computer Science and Engineering, Vishnu
+Institute of Technology, Bhimavaram, Andhra Pradesh, India, and their project
+guide Mr.~K.~Narasimha Rao for guidance and review support.
 
 \textbf{AI-use disclosure.} Generative AI tools were used in this work. The
-system itself calls Gemini 2.5 Flash at run time for the neural tier, and a
-local \texttt{qwen3.5:4b} model for the local tier. AI assistants were also
+system itself calls a Gemini model at run time for the neural tier, and a local
+\texttt{qwen3.5:4b} model for the local tier. The archived benchmark and
+gold-set runs used \texttt{gemini-2.5-flash}; the live deployed backend uses
+\texttt{gemini-3.5-flash-lite}. AI assistants were also
 used to help write code, documentation and parts of this manuscript. All
 reported numbers come from the scripts and result files in the repository, not
 from a model. The author reviewed the text and the results and takes
@@ -479,12 +563,15 @@ responsibility for them.
 \section*{Reproducibility}
 \label{sec:repro}
 
-The repository holds the benchmark (\texttt{eval/benchmark.py}), the gold-set
-run (\texttt{eval/gold\_eval.py}), the independent check
-(\texttt{eval/verify\_predictions.py}) and the figure script
-(\texttt{paper/plot\_results.py}). The results in
+The repository is at \url{https://github.com/manidweep1306/TrialGuard} (the URL
+can be redacted for double-blind review). It holds the benchmark
+(\texttt{eval/benchmark.py}), the gold-set run (\texttt{eval/gold\_eval.py}),
+the independent check (\texttt{eval/verify\_predictions.py}) and the figure
+script (\texttt{paper/plot\_results.py}). The results in
 Tables~\ref{tab:ablation}--\ref{tab:verify} come from the CSV and Markdown
 files those scripts write.
+
+\FloatBarrier
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

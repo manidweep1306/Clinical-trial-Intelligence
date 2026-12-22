@@ -43,11 +43,14 @@ CLOUD_STD = {"baseline": 4.03, "mosaic": 3.37, "symbolic_only": 0.00, "neuro_sym
 USD_MEAN = {"baseline": 0.000000, "mosaic": 0.010400, "symbolic_only": 0.000000, "neuro_symbolic": 0.003400}
 USD_STD = {"baseline": 0.000000, "mosaic": 0.005748, "symbolic_only": 0.000000, "neuro_symbolic": 0.001744}
 
-# Source: eval/gold_eval_results.md, "Metrics" table, full 50-study gold set.
-# The LLM arm was not measured (Gemini free-tier HTTP 429), so it gets no bar,
-# and neither do baseline and mosaic (they have no gold-set run in the repo).
-GOLD_F1 = {"symbolic_only": 0.98, "neuro_symbolic": 0.98}
+# Source: eval/gold_eval_results.md, "Metrics" table, run 2026-12-22.
+# symbolic_only and neuro_symbolic are the full 50-study gold set. The LLM bar
+# is the 12-study subset (Gemini 2.5 Flash, three batches of four). Baseline
+# and mosaic have no gold-set run in the repo, so they get no bar.
+GOLD_F1 = {"symbolic_only": 0.98, "neuro_symbolic": 0.98, "llm_gemini": 1.00}
 GOLD_NOT_MEASURED = ["baseline", "mosaic"]
+# Panel (b) order: the four arms plus the LLM subset bar at the right.
+F1_ORDER = ["baseline", "mosaic", "symbolic_only", "neuro_symbolic", "llm_gemini"]
 
 COLORS = {
     "baseline": "#4d4d4d",
@@ -55,6 +58,13 @@ COLORS = {
     "symbolic_only": "#2e8b57",
     "neuro_symbolic": "#c2410c",
 }
+
+# Gold-set panel (b) labels and colours, including the LLM subset bar.
+F1_LABELS = {
+    **LABELS,
+    "llm_gemini": "LLM\n(Gemini 2.5\nFlash)",
+}
+F1_COLORS = {**COLORS, "llm_gemini": "#7c3aed"}
 
 # Two-column IEEE text width is 7.16 in (181.8 mm).
 FULL_WIDTH_IN = 7.16
@@ -200,33 +210,33 @@ def figure_cost_f1() -> Path:
             fontsize=7,
         )
 
-    # (b) gold-set F1: only the arms with a measured score get a bar.
-    measured = [i for i, a in enumerate(ARMS) if a in GOLD_F1]
+    # (b) gold-set F1: only the rows with a measured score get a bar.
+    measured = [i for i, a in enumerate(F1_ORDER) if a in GOLD_F1]
     ax_f1.bar(
         measured,
-        [GOLD_F1[ARMS[i]] for i in measured],
+        [GOLD_F1[F1_ORDER[i]] for i in measured],
         width=0.62,
-        color=[COLORS[ARMS[i]] for i in measured],
+        color=[F1_COLORS[F1_ORDER[i]] for i in measured],
         edgecolor="black",
         linewidth=0.5,
     )
     for i in measured:
-        _label(ax_f1, i, GOLD_F1[ARMS[i]], f"{GOLD_F1[ARMS[i]]:.2f}")
+        _label(ax_f1, i, GOLD_F1[F1_ORDER[i]], f"{GOLD_F1[F1_ORDER[i]]:.2f}")
     for arm in GOLD_NOT_MEASURED:
         ax_f1.annotate(
             "not measured",
-            xy=(ARMS.index(arm), 0.05),
+            xy=(F1_ORDER.index(arm), 0.05),
             ha="center",
             va="bottom",
             fontsize=6.3,
             color="#666666",
             style="italic",
         )
-    ax_f1.set_xticks(range(len(ARMS)))
-    ax_f1.set_xticklabels([LABELS[a] for a in ARMS])
+    ax_f1.set_xticks(range(len(F1_ORDER)))
+    ax_f1.set_xticklabels([F1_LABELS[a] for a in F1_ORDER])
     ax_f1.set_ylim(0, 1.18)
     ax_f1.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    ax_f1.set_title("(b) Gold-set F1 (50 studies)")
+    ax_f1.set_title("(b) Gold-set F1 (symbolic $n$=50, LLM $n$=12)")
     ax_f1.set_ylabel("F1")
     _clean_axes(ax_f1)
 

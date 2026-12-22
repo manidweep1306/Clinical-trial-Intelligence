@@ -61,7 +61,7 @@ The whole stack runs at ₹0 using free tiers.
 | Backend | Render (Free Web Service) | FastAPI + LangGraph API, binds `${PORT:-8000}` |
 | Database | Supabase (Free Tier), PostgreSQL + pgvector | Studies, signals, review queue, memory |
 | Keep-alive | GitHub Actions | Pings Supabase every 3 days so the free project does not pause |
-| Cloud reasoning | Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`, Free Tier) | Selective cloud reasoning + 0-LLM symbolic tier |
+| Cloud reasoning | Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`, Free Tier) | Selective cloud reasoning + 0-LLM symbolic tier. Set in Render as `GEMINI_CHAT_MODEL` |
 
 | Link | URL |
 |---|---|
@@ -164,6 +164,11 @@ signals, review, sponsors and memory — were exercised end-to-end in a browser
 at 1440x900. The repository keeps no automated browser test. The run showed
 **0 console errors, 0 CORS errors and 0 failed requests**. The 1-click JSON download (`trialguard-dossier-*.json`) and the
 print-ready PDF dossier export were also verified live.
+
+Fresh proof from that run is kept in [`docs/proof/`](docs/proof/): full-page
+screenshots of every route, a screen recording, and the health and capture
+reports (`live_health.json`, `capture_report.json`). All 7 routes returned
+HTTP 200 with 0 console errors and 0 failed requests.
 
 ### India Audit Console — live run
 
