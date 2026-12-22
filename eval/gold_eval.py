@@ -17,7 +17,16 @@ with the symbolic rule on the same 12 studies.
 
 Usage (from the repository root):
     python eval/gold_eval.py
-    python eval/gold_eval.py --subset 12 --llm-timeout 420
+    python eval/gold_eval.py --provider groq --llm-timeout 900
+    python eval/gold_eval.py --provider gemini --subset 12 --llm-timeout 420
+
+The provider flag only changes which model the child process may call:
+  auto    the router chain as deployed (Gemini keys, then Groq when
+          GROQ_API_KEY is set); this is the default.
+  gemini  Gemini keys only, no Groq fallback.
+  groq    the Groq model only, for when the Gemini free tier is exhausted.
+The app code and agents/router.py are not changed. The selection is a pytest
+style patch applied inside the evaluation child process only.
 """
 
 import argparse
@@ -33,6 +42,8 @@ from pathlib import Path
 GOLD_CSV = Path("eval/gold_labels.csv")
 OUT_MD = Path("eval/gold_eval_results.md")
 LLM_MARKER = "GOLD_LLM_RESULT "
+PROVIDER_ENV = "GOLD_EVAL_PROVIDER"
+PROVIDER_CHOICES = ("auto", "gemini", "groq")
 
 
 def read_labels(path: Path = GOLD_CSV) -> list[dict]:
@@ -109,12 +120,13 @@ def symbolic_predictions(rows: list[dict]) -> set[str]:
     return asyncio.run(run())
 
 
-def llm_predictions(nct_ids: list[str], timeout: int) -> dict:
-    """Run the Gemini missing-results agent in a fresh process."""
+def llm_predictions(nct_ids: list[str], timeout: int, provider: str = "auto") -> dict:
+    """Run the LLM missing-results agent in a fresh process."""
     env = os.environ.copy()
     env["USE_LOCAL_WORKERS"] = "false"
     env["USE_NEURO_SYMBOLIC"] = "false"
     env["PYTHONUNBUFFERED"] = "1"
+    env[PROVIDER_ENV] = provider
 
     command = [
         sys.executable,
@@ -137,7 +149,16 @@ def llm_predictions(nct_ids: list[str], timeout: int) -> dict:
 
     for line in completed.stdout.splitlines():
         if line.startswith(LLM_MARKER):
-            payload = json.loads(line[len(LLM_MARKER):])
+            try:
+                payload = json.loads(line[len(LLM_MARKER):])
+            except json.JSONDecodeError as error:
+                return {
+                    "error": f"unreadable child result: {error}",
+                    "predicted": [],
+                    "ids": list(nct_ids),
+                }
+            payload.setdefault("predicted", [])
+            payload["ids"] = list(nct_ids)
             payload["wall_time"] = round(time.time() - started, 2)
             return payload
 
@@ -145,8 +166,59 @@ def llm_predictions(nct_ids: list[str], timeout: int) -> dict:
     return {
         "error": f"child exited {completed.returncode}",
         "predicted": [],
+        "ids": list(nct_ids),
         "tail": tail,
     }
+
+
+def _select_provider(provider: str) -> None:
+    """Force one provider in the router chain, inside this child only.
+
+    agents/router.py is not edited. The router builds its provider chain in
+    the module-level generator `_cloud_attempts`; replacing that attribute at
+    run time keeps the deployed behaviour untouched while letting the
+    evaluation pick a single provider.
+    """
+    if provider == "auto":
+        return
+
+    import agents.router as router
+    from config.settings import settings
+
+    if provider == "groq":
+        if not settings.groq_api_key:
+            raise SystemExit(
+                "--provider groq needs GROQ_API_KEY in .env; it is not set."
+            )
+
+        def groq_only(llm):
+            yield "groq", router._keep_tools(llm, router._build_groq())
+
+        router._cloud_attempts = groq_only
+        return
+
+    def gemini_only(llm):
+        pool = settings.gemini_key_pool
+        for index, key in enumerate(pool):
+            yield (
+                f"gemini_key_{index + 1}",
+                router._keep_tools(llm, router._build_gemini(key)),
+            )
+
+    router._cloud_attempts = gemini_only
+
+
+def _model_label(provider_used: str) -> str:
+    """Name the model that actually served the calls."""
+    from config.settings import settings
+
+    if provider_used == "groq":
+        return settings.groq_model
+    if provider_used.startswith("gemini"):
+        return settings.gemini_chat_model
+    if provider_used == "ollama":
+        return settings.ollama_model
+    return provider_used or "unknown"
 
 
 async def _llm_child_main(nct_ids: list[str]) -> None:
@@ -156,6 +228,9 @@ async def _llm_child_main(nct_ids: list[str]) -> None:
         end_routing_run,
         get_routing_metrics,
     )
+
+    provider = os.environ.get(PROVIDER_ENV, "auto")
+    _select_provider(provider)
 
     state = {
         "task": "Find completed clinical trials with missing results",
@@ -173,11 +248,30 @@ async def _llm_child_main(nct_ids: list[str]) -> None:
     started = time.time()
     try:
         result = await missing_results_node(state)
+    except Exception as error:  # noqa: BLE001 - report, do not crash the child
         duration = round(time.time() - started, 2)
         metrics = get_routing_metrics(duration)
-    finally:
         end_routing_run(token)
+        payload = {
+            "predicted": [],
+            "error_log": [f"{type(error).__name__}: {error}"],
+            "error": f"{type(error).__name__}: {error}",
+            "duration_sec": duration,
+            "provider_used": metrics.get("provider_used", "none"),
+            "model": _model_label(metrics.get("provider_used", "")),
+            "requested_provider": provider,
+            "cloud_calls": metrics.get("cloud_calls", 0),
+            "input_tokens": metrics.get("input_tokens", 0),
+            "output_tokens": metrics.get("output_tokens", 0),
+            "estimated_usd": metrics.get("estimated_usd", 0.0),
+        }
+        print(LLM_MARKER + json.dumps(payload))
+        return
+    duration = round(time.time() - started, 2)
+    metrics = get_routing_metrics(duration)
+    end_routing_run(token)
 
+    provider_used = metrics.get("provider_used", "none")
     payload = {
         "predicted": sorted({
             signal.get("nct_id", "")
@@ -186,12 +280,62 @@ async def _llm_child_main(nct_ids: list[str]) -> None:
         }),
         "error_log": result.get("error_log", []),
         "duration_sec": duration,
-        "cloud_calls": metrics["cloud_calls"],
-        "input_tokens": metrics["input_tokens"],
-        "output_tokens": metrics["output_tokens"],
-        "estimated_usd": metrics["estimated_usd"],
+        "provider_used": provider_used,
+        "model": _model_label(provider_used),
+        "requested_provider": provider,
+        "cloud_calls": metrics.get("cloud_calls", 0),
+        "input_tokens": metrics.get("input_tokens", 0),
+        "output_tokens": metrics.get("output_tokens", 0),
+        "estimated_usd": metrics.get("estimated_usd", 0.0),
     }
     print(LLM_MARKER + json.dumps(payload))
+
+
+def merge_llm_results(results: list[dict]) -> dict:
+    """Combine several child runs into one LLM-arm record."""
+    predicted = sorted(
+        {nct_id for result in results for nct_id in result.get("predicted", [])}
+    )
+    errors = [result["error"] for result in results if result.get("error")]
+    error_log = [
+        item for result in results for item in (result.get("error_log") or [])
+    ]
+    providers: list[str] = []
+    for result in results:
+        used = result.get("provider_used") or "none"
+        if used != "none" and used not in providers:
+            providers.append(used)
+    merged = {
+        "predicted": predicted,
+        "error_log": error_log,
+        "provider_used": ", ".join(providers) or "none",
+        "model": next(
+            (result["model"] for result in results if result.get("model")),
+            "Gemini",
+        ),
+        "requested_provider": next(
+            (result.get("requested_provider") for result in results), "auto"
+        ),
+        "cloud_calls": sum(result.get("cloud_calls", 0) for result in results),
+        "input_tokens": sum(result.get("input_tokens", 0) for result in results),
+        "output_tokens": sum(result.get("output_tokens", 0) for result in results),
+        "estimated_usd": sum(
+            result.get("estimated_usd", 0.0) or 0.0 for result in results
+        ),
+        "duration_sec": sum(
+            result.get("duration_sec", 0.0) or 0.0 for result in results
+        ),
+        "wall_time": round(
+            sum(result.get("wall_time", 0.0) or 0.0 for result in results), 2
+        ),
+        "runs": len(results),
+        "batch_sizes": [
+            len(result.get("ids", [])) for result in results
+        ],
+    }
+    if errors:
+        merged["error"] = "; ".join(errors)
+    return merged
 
 
 def _row(label: str, evaluated: int, counts: dict, extra: dict, note: str) -> str:
@@ -218,6 +362,8 @@ def write_report(
     llm_failed = bool(
         llm.get("error") or llm.get("error_log") or llm.get("cloud_failure")
     )
+    llm_label = llm.get("model") or "Gemini"
+    llm_provider = llm.get("provider_used") or "none"
 
     lines = [
         "# Gold-Set Evaluation: Missing Results Detection",
@@ -250,11 +396,11 @@ def write_report(
             "identical to symbolic_only by construction",
         ),
         (
-            f"| llm (Gemini) | {len(subset)} | — | — | — | — | — | — | — | "
-            f"— | not measured: {llm.get('error', 'unknown')} |"
+            f"| llm ({llm_label}) | {len(subset)} | — | — | — | — | — | — | — | "
+            f"— | not measured: {llm.get('error') or '; '.join(llm.get('error_log') or []) or 'unknown'} |"
             if llm_failed
             else _row(
-                "llm (Gemini)", len(subset), llm_counts,
+                f"llm ({llm_label})", len(subset), llm_counts,
                 {"usd": llm.get("estimated_usd", 0)},
                 f"{llm.get('cloud_calls', 0)} cloud calls, "
                 f"{llm.get('duration_sec', 0)} s",
@@ -267,20 +413,38 @@ def write_report(
         f"- Predicted positives: "
         f"{', '.join(sorted(llm_set)) if llm_set else 'none'}",
     ]
+    lines.insert(
+        8,
+        f"- Provider requested: {llm.get('requested_provider', 'auto')}; "
+        f"provider that served calls: {llm_provider} ({llm_label}).",
+    )
+    lines.insert(9, "")
+    if llm.get("runs"):
+        lines.append(
+            f"- Child runs: {llm.get('runs')} "
+            f"(studies per run: {llm.get('batch_sizes')})"
+        )
+    if (llm.get("runs") or 0) > 1:
+        lines.append(
+            "- Protocol note: the agent stops after 10 tool iterations, so a "
+            "single run over all 12 studies returns no finished answer. The "
+            "12 studies were split into small runs with `--batch-size`, and "
+            "the predictions are merged before scoring."
+        )
     if llm_failed:
         lines += [
             "- **The LLM arm did not produce a usable measurement.** "
-            "The Gemini free-tier daily quota was exhausted (HTTP 429, "
-            "RESOURCE_EXHAUSTED), so the agent made no successful call. "
-            "The zero predictions above are a quota failure, not a result.",
+            f"Reason: {llm.get('error') or '; '.join(llm.get('error_log') or [])}.",
+            "- A zero-prediction quota or provider failure is not a result.",
             "- To finish this arm, re-run `python eval/gold_eval.py` after the "
-            "quota resets, or with a paid API key.",
+            "quota resets, with a paid key, or with `--provider groq` when "
+            "GROQ_API_KEY is set.",
         ]
     else:
         lines += [
             f"- Tokens: {llm.get('input_tokens', 0)} input / "
             f"{llm.get('output_tokens', 0)} output",
-            f"- Estimated cost: ${llm.get('estimated_usd', 0):.6f}",
+            f"- Estimated cost: ${llm.get('estimated_usd', 0) or 0:.6f}",
             f"- Wall time: {llm.get('wall_time', 0)} s",
         ]
     if llm.get("error"):
@@ -331,6 +495,10 @@ def write_report(
             else f"| llm (12) | {llm_counts['tp']} | {llm_counts['fp']} | "
                  f"{llm_counts['fn']} | {llm_counts['tn']} |"
         ),
+    ]
+    lines += [
+        "",
+        f"- LLM arm model: {llm_label} via provider `{llm_provider}`.",
         "",
         "## Reading the numbers",
         "",
@@ -363,6 +531,14 @@ def main() -> None:
                         help="Seconds allowed for the LLM run (default 420).")
     parser.add_argument("--skip-llm", action="store_true",
                         help="Score the symbolic rule only.")
+    parser.add_argument("--provider", choices=PROVIDER_CHOICES, default="auto",
+                        help=("Model provider for the LLM arm: auto (router "
+                              "chain), gemini, or groq (default auto)."))
+    parser.add_argument("--batch-size", type=int, default=0,
+                        help=("Studies per LLM child run. 0 sends the whole "
+                              "subset in one run (default 0). The agent caps "
+                              "itself at 10 tool iterations, so a small batch "
+                              "size lets it finish a large subset."))
     args = parser.parse_args()
 
     if args.llm_child:
@@ -388,18 +564,33 @@ def main() -> None:
     if args.skip_llm:
         llm = {
             "predicted": [],
-            "error": (
-                "Gemini free-tier daily quota exhausted (HTTP 429 "
-                "RESOURCE_EXHAUSTED); retry after the quota resets"
-            ),
+            "error": "LLM arm skipped with --skip-llm",
+            "requested_provider": args.provider,
         }
     else:
-        print(f"Running LLM arm on {len(subset)} studies ...")
-        llm = llm_predictions([row["nct_id"] for row in subset], args.llm_timeout)
+        subset_ids = [row["nct_id"] for row in subset]
+        size = args.batch_size if args.batch_size > 0 else len(subset_ids)
+        batches = [
+            subset_ids[start:start + size]
+            for start in range(0, len(subset_ids), size)
+        ]
         print(
-            f"llm: predicted={llm.get('predicted')} "
+            f"Running LLM arm on {len(subset_ids)} studies "
+            f"in {len(batches)} run(s) of up to {size} "
+            f"(provider={args.provider}) ..."
+        )
+        results = [
+            llm_predictions(batch, args.llm_timeout, args.provider)
+            for batch in batches
+        ]
+        llm = merge_llm_results(results)
+        llm.setdefault("requested_provider", args.provider)
+        print(
+            f"llm: provider={llm.get('provider_used', 'none')} "
+            f"model={llm.get('model', 'unknown')} "
+            f"predicted={llm.get('predicted')} "
             f"cloud={llm.get('cloud_calls', 0)} "
-            f"usd={llm.get('estimated_usd', 0):.6f} "
+            f"usd={llm.get('estimated_usd', 0) or 0:.6f} "
             f"error={llm.get('error', '')}"
         )
 

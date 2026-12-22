@@ -19,7 +19,7 @@ A value that the repo does not state is marked `[TODO: verify]`.
 | Local model context | 8192 tokens, `num_predict = 400` | `config/settings.py` |
 | Agent temperature | 0.1 | `eval/failure_analysis.md` item 10 |
 | CPU (this machine) | Intel64 Family 6 Model 186 Stepping 2, 12 logical processors | `platform` / `os.cpu_count()` |
-| RAM | `[TODO: verify]` | not recorded in the repo |
+| RAM | 15.6 GiB total physical memory (about 16 GB installed) | `(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB` on 2026-12-22 |
 | OS | Windows (64-bit `win32` target of the venv) | venv interpreter tag |
 | Database | Supabase PostgreSQL + pgvector, 169-study corpus read on 2026-12-19 | `eval/failure_analysis.md` item 11, `docs/prediction_verification.md` |
 | Cost basis | Gemini 2.5 Flash list price: $0.30 / 1M input tokens, $2.50 / 1M output tokens | `eval/benchmark_summary.md`, `agents/router.py` |
@@ -53,15 +53,19 @@ LLM subset: 12 studies, 6 positives.
 | symbolic_only | 50 | 29 | 0 | 1 | 20 | 1.00 | 0.97 | 0.98 | 0.000000 |
 | symbolic_only | 12 | 5 | 0 | 1 | 6 | 1.00 | 0.83 | 0.91 | 0.000000 |
 | neuro_symbolic | 50 | 29 | 0 | 1 | 20 | 1.00 | 0.97 | 0.98 | 0.000000 |
-| llm (Gemini) | 12 | not measured | — | — | — | — | — | — | — |
+| llm (gemini-2.5-flash) | 12 | 6 | 0 | 0 | 6 | 1.00 | 1.00 | 1.00 | 0.030596 |
 
 - The only false negative of the symbolic rule is NCT01150487 (COMPLETED
   2025-12-15, 369 days since completion). The rule fires only at 365 days
   past the deadline; the label follows FDAAA 801. This is a confidence-floor
   gap, left unchanged so the benchmark stays comparable.
-- The LLM arm did not measure: Google returned HTTP 429 RESOURCE_EXHAUSTED
-  (free-tier daily quota). Zero predictions there are a quota failure, not a
-  result.
+- The LLM arm is measured (run 2026-12-22, Gemini 2.5 Flash via
+  `gemini_key_1`): 6 TP, 0 FP, 0 FN, 6 TN, precision 1.00, recall 1.00,
+  F1 1.00, 36 cloud calls, 75385 input / 3192 output tokens, 146.73 s,
+  estimated 0.030596 USD. The 12 studies ran as three batches of four, because
+  the agent stops after 10 tool iterations.
+- A first attempt on 2026-12-20 hit HTTP 429 RESOURCE_EXHAUSTED on the free
+  tier and produced no result; the 2026-12-22 run came after the quota reset.
 - `neuro_symbolic` uses the same `missing_results_rule`, so its predictions
   match `symbolic_only` by construction, not by a second measurement.
 
@@ -104,11 +108,7 @@ Source: `eval/failure_analysis.md`.
 These items must be filled or removed before submission:
 
 - Gold-set F1 for `baseline` and `mosaic`: `[TODO: verify]` (not measured).
-- Gold-set F1 for the LLM arm: `[TODO: verify]` (HTTP 429, not measured).
-- RAM and full hardware description: `[TODO: verify]`.
-- Bibliographic details of the four cited works: `[TODO: verify]`
-  (`agarwal2025inclusive`, `huang2025adam1`, `ogdu2025adaptive`,
-  `koltcov2026medotor`). The keys are confirmed, the metadata is not in the
-  repo.
+- Venue name, author affiliation, city, e-mail addresses and acknowledgment
+  names: `[TODO: verify]` (they are not derivable from the repo).
 - Statistical significance of the arm differences: `[TODO: verify]` (small
   samples, unequal repeats).

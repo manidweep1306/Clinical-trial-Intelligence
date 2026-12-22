@@ -74,6 +74,31 @@ is a routing choice, not a detection difference: those signals are
 missing-results and timeline findings, not broken promises or safety
 mismatches.
 
+## Boundary case: NCT01150487 (sole false negative on the 50-study gold set)
+
+This case is not one of the two zero-signal queries. It is the single row in
+`eval/gold_labels.csv` where the symbolic rule and the label disagree.
+
+- Registry record: COMPLETED, primary completion date 2025-12-15,
+  `results_posted = false`. At the 2026-12-19 label date, 369 days had passed.
+- Gold label: positive (violation). FDAAA 801 sets a 365-day window, so the
+  study was 4 days past its deadline.
+- Rule output: no signal. `days_overdue` is measured from the deadline:
+  `369 - 365 = 4`. `_missing_confidence` returns `0.0` while
+  `days_overdue < 365`, and `missing_results_rule` skips any row with
+  confidence `0.0`. The rule needs a study to be 365 days past its deadline
+  before it emits at confidence 0.80.
+- Why it is left unchanged: the rule is not edited, so the 169-study
+  verification (71 US flags, 83 India flags) and the 4-arm ablation stay
+  consistent with the published numbers. The miss is a transparent threshold
+  choice, not a parsing or date error. The label follows the statute (any day
+  past 365 days since completion). The rule fires later, and we report the
+  miss instead of widening the threshold.
+- Scope: the same floor hides the independent-set case NCT06829433 (367 days
+  since completion). A study is not reported until it is more than a year past
+  its own deadline. That is the cost of the zero-false-positive operating
+  point.
+
 ## Threats to Validity
 
 1. **Small samples.** The failure analysis covers 2 studies. The benchmark
@@ -101,8 +126,10 @@ mismatches.
 7. **Quota exhaustion.** The Gemini free tier hit its daily limit (HTTP
    429, RESOURCE_EXHAUSTED) during this session. A fresh baseline run timed
    out on all five queries, so the baseline rows come from the earlier
-   session and carry no token counts. The LLM gold-set arm is marked as not
-   measured. Both need a rerun after the quota resets, or a paid key.
+   session and carry no token counts. The LLM gold-set arm was measured on
+   2026-12-22, after the quota reset (F1 1.00 on 12 studies, three batches of
+   four). The baseline token counts still need a rerun after the quota resets,
+   or a paid key.
 8. **Latency sources.** Each benchmark run starts a fresh process, so the
    first symbolic rule includes the Supabase pool connect. The hosted
    database round-trip (about 0.6–1.0 s per rule) is part of
